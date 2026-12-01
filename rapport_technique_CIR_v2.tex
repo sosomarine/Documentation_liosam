@@ -1,5 +1,5 @@
 \documentclass[
-documentTitle = Architecture et fonctionnement du code autour du simulateur,
+documentTitle = Traffic Sign Detection in CARLA,
 projectName = SDV/SDP,
 projectReference = ,
 projectClient = ,
@@ -30,7 +30,8 @@ classificationLevel = Interne % Public, Interne, Restreint, Confidentiel
 	\begin{tabular}{|>{\collectcell\deffoo}c<{\endcollectcell}|c|M{1.5cm}|M{1.5cm}|M{8cm}|M{1.8cm}|} % to collect last version nb
 		\hline
 		Version & Date & Autor & Approver & Description & \begin{tabular}{@{}c@{}}Modification \\ type \end{tabular} \\\hline
-		1.0 & 18/11/26 & & s.vera & Création document & A \\ \hline
+		1.0 & 18/11/26 & s.vera & & Création document & A \\ \hline
+		1.1 & 01/12/26 & s.vera & j.guignard & Restructuring while retaining experimental results and figures & A \\ \hline
 		& & & & & \\ \hline
 		& & & & & \\ \hline
 		& & & & & \\ \hline
@@ -85,12 +86,12 @@ classificationLevel = Interne % Public, Interne, Restreint, Confidentiel
 
 \section{Executive Summary}
 
-The work investigates the detection of road signs in traffic images, with a
-particular focus on identifying the numerical values displayed on speed-limit
-signs. The complete task involves locating one or more signs in a road scene
-and then recognising the sign category or its numerical speed value. Image
-classification on a pre-cropped sign therefore addresses only part of the
-overall requirement.
+The project aims to detect speed-limit signs in a simulated driving scene
+and identify their displayed numerical values. The target processing chain
+is a camera integrated into CARLA, image transport through ROS, and Python
+inference on the received camera images. The complete perception task
+requires locating signs in the full scene as well as identifying their
+speed values; classification of pre-cropped signs alone is not sufficient.
 
 Several AI approaches and datasets were investigated, including generic YOLO
 object detection, GTSRB-based image classification, Faster R-CNN evaluated on
@@ -119,7 +120,9 @@ merging sign variants that represent the same speed value, retaining different
 numerical speed values as separate classes, increasing the input resolution
 to 800 pixels, and selecting checkpoints using validation mAP. Targeted unit
 tests and syntax checks passed, but the revised training run has not yet been
-completed. Any expected improvement remains a hypothesis to be tested.
+completed. The CARLA--ROS inference chain and its end-to-end performance have
+not yet been documented as validated. Any expected model improvement remains
+a hypothesis to be tested.
 
 \section{Technical Context, Objective and Identified Challenges}
 
@@ -133,9 +136,46 @@ The objective is to process a road image and:
 	(for example, 30, 50, 80 or 110 km/h).
 \end{enumerate}
 
+The intended system chain is:
+\begin{enumerate}
+	\item CARLA renders images from a camera attached to the simulated vehicle;
+	\item ROS makes the camera images available to the inference component;
+	\item a Python script or node runs the detector on each received image;
+	\item the result provides the sign location and predicted speed value for
+		use by the simulation.
+\end{enumerate}
+
+This is the target architecture. The ROS interface, topic and message format,
+camera configuration, inference rate and downstream use of predictions remain
+to be confirmed and documented as implementation progresses.
+
 In the multi-class detection experiments described here, the speed value is
 predicted as an object class. The approach is not an OCR pipeline that first
 detects a sign and then reads the individual digits.
+
+\begin{figure}[H]
+	\centering
+	\begin{tikzpicture}[
+		node distance=8mm,
+		block/.style={rectangle,draw,rounded corners,fill=blue!8,
+			minimum width=9cm,align=center,inner sep=5pt},
+		arrow/.style={-{stealth},thick}
+		]
+		\node[block] (camera) {CARLA vehicle camera\\Rendered road-scene image};
+		\node[block,below=of camera] (ros) {ROS image topic\\Camera image published to the inference component};
+		\node[block,below=of ros] (inference) {Python inference\\ROS image conversion and multi-class object detection};
+		\node[block,below=of inference] (result) {Detection output\\Bounding box, predicted speed-limit value and confidence};
+		\draw[arrow] (camera)--(ros);
+		\draw[arrow] (ros)--(inference);
+		\draw[arrow] (inference)--(result);
+	\end{tikzpicture}
+	\caption{Currently proposed CARLA--ROS camera inference architecture.}
+	\label{fig:carla-ros-architecture}
+\end{figure}
+
+Figure~\ref{fig:carla-ros-architecture} summarises the intended end-to-end
+flow. It is the system architecture targeted by the project; the complete
+CARLA--ROS inference path has not yet been reported as validated.
 
 \subsection{Technical challenges}
 
@@ -162,39 +202,64 @@ when signs are small and class representation is limited.
 
 \section{State of the Art: Methods and Datasets}
 
-This section summarises relevant datasets and model families to frame the
-technical investigations. Published benchmark results are kept separate from
-the results measured in the experiments described in this document.
+Traffic-sign perception combines two related but distinct tasks: locating
+signs in a complete road image and recognising the meaning of each sign.
+Surveys of vision-based driver-assistance systems describe detection,
+recognition and subsequent analysis as linked stages, while benchmark
+designs make clear that image classification alone does not measure
+scene-level detection \cite{mogelmose2012,gtsdb,stallkamp2012}.
 
-\subsection{Traffic-sign detection and classification}
+\subsection{Detection and recognition methods}
 
-The literature generally distinguishes two complementary tasks. Object
-detection identifies the location of objects in an image, while image
-classification assigns a category to an image or cropped region containing
-an object. A complete traffic-sign system can combine both tasks in a
-multi-class detector or separate them into a two-stage pipeline.
+Object detectors return locations and class scores for objects in a full
+image. Two-stage methods such as Faster R-CNN first propose candidate
+regions and then classify and refine them; one-stage methods such as YOLO
+predict boxes and classes in a single pass, with an emphasis on inference
+speed \cite{ren2015,yolov7}. Transformer-based detectors, including
+RT-DETRv2, provide another end-to-end approach and are designed to support
+real-time detection \cite{rtdetrv2}. These general-purpose architectures
+are relevant candidates, but results on generic object benchmarks do not
+establish accuracy on traffic signs or on individual speed values.
 
-The Tsinghua-Tencent 100K (TT100K) work addresses traffic-sign detection and
-classification in real-world street-view images. The authors highlight the
-difficulty of detecting small signs in complex scenes and propose a method
-that jointly addresses detection and classification \cite{zhu2016}. This is
-relevant to the project's requirement to process full road scenes, although
-the dataset's geographic context and sign taxonomy are not necessarily
-identical to those targeted by the project.
+Recognition models such as CNNs and Vision Transformers classify a supplied
+image or crop; they do not, on their own, locate signs in a full camera
+frame. The German Traffic Sign Recognition Benchmark (GTSRB) evaluates
+classification of cropped sign images, whereas GTSDB evaluates detection in
+road scenes \cite{stallkamp2012,gtsdb}. A complete system can therefore
+use a single multi-class detector, or detect signs first and classify each
+crop in a second stage. The latter can focus recognition on speed values,
+but depends on the detector successfully finding each sign.
 
-YOLO-family detectors predict bounding boxes, confidence scores and classes
-in a single forward pass. Faster R-CNN follows a region-proposal approach:
-candidate regions are generated and then classified and refined. Image
-classifiers such as CNNs, Vision Transformers (ViT) and CoAtNet assign a
-class to an input image or crop, but do not by themselves locate multiple
-objects in a full road scene.
+\subsection{Datasets, small signs and transfer to simulation}
 
-RT-DETR is a transformer-based object detector. RT-DETRv2 introduces
-improvements to the baseline and its training strategy, including
-multi-scale-related design choices and other adjustments intended to improve
-real-time detection performance and flexibility \cite{rtdetrv2}. Its use in
-this project explores whether a pre-trained end-to-end detector can be
-adapted to a traffic-sign taxonomy.
+The TT100K study addresses detection and classification in varied
+street-view scenes and highlights the difficulty of signs that occupy only
+a small part of an image \cite{zhu2016}. MTSD adds broad geographic and
+visual diversity, while GTSRB and GTSDB serve different recognition and
+detection tasks. Their taxonomies, image conditions and annotation
+conventions differ, so benchmark scores should not be compared directly
+without aligning the task and evaluation protocol. For speed-limit
+recognition, the number and balance of labelled examples for each numerical
+value are especially important.
+
+CARLA provides a configurable driving simulator in which camera views and
+environmental conditions can be varied \cite{carla2017}. This makes it
+useful for controlled scenario testing, but performance in simulation alone
+does not establish performance on real camera imagery. Synthetic and
+real-world evaluations should be reported separately whenever both are in
+scope.
+
+\subsection{Relevance to the CARLA--ROS target}
+
+For this project, the intended inference path is a CARLA camera image
+published through ROS, conversion of the ROS image message to an OpenCV
+image, and Python inference on the resulting frame. The ROS
+\code{cv_bridge} package documents this image-conversion interface
+\cite{cvbridge}. The perception output should retain, at minimum, the
+detected sign location, predicted speed-limit value and confidence score.
+End-to-end latency and detection/classification performance still need to
+be measured in the target CARLA--ROS setup; the literature and local
+experiments described here do not yet establish those system-level results.
 
 \subsection{Relevant datasets}
 
@@ -307,7 +372,7 @@ been validated by the experiments reported here.
 	\label{fig:two-stage}
 \end{figure}
 
-\section{Exploratory Investigations}
+\section{Prior Approaches and Exploratory Investigations}
 
 Several models and approaches were examined before and alongside the
 RT-DETRv2 experiment. The findings below reflect the experimental notes and
@@ -508,13 +573,17 @@ This explains why the mAP values are identical in the two threshold reports.
 	\label{tab:rtdetr-results}
 	\begin{tabular}{lrr}
 		\toprule
+		Metric & &\\
+		\midrule
+		Validation images & \multicolumn{2}{c}{5,320}\\
+		Classes with ground truth & \multicolumn{2}{c}{53}\\
+		mAP@0.50:0.95 & \multicolumn{2}{c}{0.1398} \\
+		mAP@0.50 & \multicolumn{2}{c}{0.1834}\\
+		mAP@0.75 & \multicolumn{2}{c}{0.1588}\\
+		\hline
+		\toprule
 		Metric & Confidence threshold 0.5 & Confidence threshold 0.1\\
 		\midrule
-		Validation images & 5,320 & 5,320\\
-		Classes with ground truth & 53 & 53\\
-		mAP@0.50:0.95 & 0.1398 & 0.1398\\
-		mAP@0.50 & 0.1834 & 0.1834\\
-		mAP@0.75 & 0.1588 & 0.1588\\
 		Point precision & 44.82\% & 3.10\%\\
 		Point recall & 11.46\% & 47.15\%\\
 		Point F1 & 18.25\% & 5.82\%\\
@@ -529,55 +598,55 @@ This explains why the mAP values are identical in the two threshold reports.
 % FIGURE 1: mAP METRICS
 %================================================
 
-\begin{figure}[H]
-	\centering
-	
-	\begin{tikzpicture}
-		\begin{axis}[
-			ybar,
-			width=13cm,
-			height=7cm,
-			bar width=22pt,
-			ymin=0,
-			ymax=0.25,
-			ylabel={mAP score},
-			xlabel={Evaluation metrics},
-			symbolic x coords={
-				mAP@0.50,
-				mAP@0.75,
-				mAP@0.50:0.95
-			},
-			xtick=data,
-			ytick={0,0.05,0.10,0.15,0.20,0.25},
-			grid=major,
-			enlarge x limits=0.25,
-			legend style={
-				at={(0.5,1.15)},
-				anchor=south,
-				legend columns=2,
-				draw=none
-			},
-			nodes near coords,
-			nodes near coords style={font=\small}
-			]
-			
-			\addplot[
-			fill=tnsfontcolor!90,
-			draw=tnsfontcolor
-			] coordinates {
-				(mAP@0.50,0.1834)
-				(mAP@0.75,0.1588)
-				(mAP@0.50:0.95,0.1398)
-			};
-			
-		\end{axis}
-	\end{tikzpicture}
-	
-	\caption{Comparison of mAP metrics for the initial
-		RT-DETRv2/MTSD checkpoint.}
-	\label{fig:mAP_initial}
-	
-\end{figure}
+%\begin{figure}[H]
+%	\centering
+%	
+%	\begin{tikzpicture}
+%		\begin{axis}[
+%			ybar,
+%			width=13cm,
+%			height=7cm,
+%			bar width=22pt,
+%			ymin=0,
+%			ymax=0.25,
+%			ylabel={mAP score},
+%			xlabel={Evaluation metrics},
+%			symbolic x coords={
+%				mAP@0.50,
+%				mAP@0.75,
+%				mAP@0.50:0.95
+%			},
+%			xtick=data,
+%			ytick={0,0.05,0.10,0.15,0.20,0.25},
+%			grid=major,
+%			enlarge x limits=0.25,
+%			legend style={
+%				at={(0.5,1.15)},
+%				anchor=south,
+%				legend columns=2,
+%				draw=none
+%			},
+%			nodes near coords,
+%			nodes near coords style={font=\small}
+%			]
+%			
+%			\addplot[
+%			fill=tnsfontcolor!90,
+%			draw=tnsfontcolor
+%			] coordinates {
+%				(mAP@0.50,0.1834)
+%				(mAP@0.75,0.1588)
+%				(mAP@0.50:0.95,0.1398)
+%			};
+%			
+%		\end{axis}
+%	\end{tikzpicture}
+%	
+%	\caption{Comparison of mAP metrics for the initial
+%		RT-DETRv2/MTSD checkpoint.}
+%	\label{fig:mAP_initial}
+%	
+%\end{figure}
 
 
 %================================================
@@ -795,11 +864,25 @@ integrated into the project. Dataset licences and terms of use, including
 any non-commercial restrictions, must be checked against the company's
 intended use before the data are incorporated.
 
-\begin{figure}[H]
+\begin{table}[H]
 	\centering
-	\includegraphics[width=0.8\textwidth]{Figures/set_description}
-	\caption{GTSDB composition}
-\end{figure}
+	\caption{GTSDB validation results by class.}
+	\label{tab:gtsdb-class-performance}
+	\begin{tabular}{lrrr}
+		\toprule
+		Class & Real signs (GT) & AP@0.50 & AP@0.50:0.95\\
+		\midrule
+		Other signs & 232 & 0.9751 & 0.8451\\
+		Speed 100 & 4 & 1.0000 & 0.9252\\
+		Speed 120 & 10 & 0.6895 & 0.6102\\
+		Speed 30 & 31 & 0.9118 & 0.8182\\
+		Speed 50 & 22 & 0.7183 & 0.6303\\
+		Speed 60 & 9 & 0.4158 & 0.3936\\
+		Speed 70 & 37 & 0.9517 & 0.8286\\
+		Speed 80 & 16 & 0.9400 & 0.8472\\
+		\bottomrule
+	\end{tabular}
+\end{table}
 
 \section{Technical Changes Prepared for the Next Experiment}
 
@@ -875,43 +958,26 @@ The revised training run and evaluation of the new checkpoint have not yet
 been completed. The environment used for these checks did not have PyTorch
 or Transformers installed, so it was not possible to run an RT-DETR forward
 pass or confirm memory use at 800-pixel resolution. The initial model and
-its metrics remain the only RT-DETR performance results available at the
-date of this document.
+its metrics remain the only results available for the revised MTSD
+experiment. A separate experiment using GTSDB is reported in the next
+section.
 
-\section{Proposed Experimental Plan}
+\section{GTSDB Experiment: Validation Results}
 
-To isolate the effect of each change, the same data split, random seed and
-optimisation settings should be retained when comparing at least the
-following configurations:
-\begin{enumerate}
-	\item \textbf{Existing reference:} initial taxonomy and 640-pixel input;
-	\item \textbf{Experiment A:} target speed-limit taxonomy and 640-pixel input,
-	to isolate the effect of class grouping;
-	\item \textbf{Experiment B:} target taxonomy and 800-pixel input, to measure
-	the additional effect of input resolution.
-\end{enumerate}
+The same detector approach used in the Mapillary (MTSD) experiment was
+applied using GTSDB data instead. On the validation images for this run,
+the reported overall mAP@0.50:0.95 is 0.7373, compared with 0.1398 for the
+initial MTSD experiment. The reported precision, recall and F1 also vary
+with the confidence threshold, as shown below.
 
-For each run, archive the complete command, software versions, hardware
-configuration, per-epoch training log, selected checkpoint, image-processor
-configuration and evaluation report. Compare mAP@0.50:0.95, mAP@0.50,
-precision, recall and F1 at the intended operating threshold, together with
-Average Precision and ground-truth support for each speed value.
-
-An independent test set should be reserved for final evaluation and should
-not be used to select parameters. If additional datasets are combined,
-images from the same sequence, journey or scene should be assigned in a
-way that minimises leakage between training, validation and test splits.
-
-\subsection{Planned training commands}
-
-The revised training and evaluation scripts are intended to be run in a
-Python environment containing the required deep-learning dependencies.
-The parameters planned for the next run are 10 epochs, batch size 2 and
-800-pixel input resolution. The exact commands, actual parameter values,
-hardware, library versions and execution times should be recorded when
-the run is performed.
-
-\subsection{Testing with GTSDB}
+These validation results are encouraging for the GTSDB experiment, but do
+not by themselves show that GTSDB is a better dataset or that the detector
+will generalise better. The datasets may differ in image composition,
+annotation taxonomy, class support and split difficulty; training settings
+and evaluation conditions must also be confirmed before attributing the
+difference to the dataset alone. The values below are therefore reported
+as results from a separate experiment, not as a controlled head-to-head
+comparison.
 
 %================================================
 % FIGURE 1: PERFORMANCE BY CLASS
@@ -994,11 +1060,19 @@ the run is performed.
 			
 		\end{axis}
 	\end{tikzpicture}
-	
-	\caption{Road sign detection performance by class.}
+	\caption{GTSDB validation AP by class.}
 	\label{fig:class_performance}
 \end{figure}
 
+Table~\ref{tab:gtsdb-class-performance} shows that the validation results
+vary between speed-limit classes. At the stricter AP@0.50:0.95 metric,
+speed 100 has the highest displayed score (0.9252), while speed 60 has the
+lowest (0.3936); speed 120 also scores lower (0.6102) than most of the
+other displayed speed classes. AP@0.50 is higher than AP@0.50:0.95 for
+every displayed class, as expected because AP@0.50:0.95 averages
+performance over more demanding IoU thresholds. The GT column gives the
+number of annotated validation signs in each class: for example, speed 100
+has only four examples, so its high AP should be interpreted cautiously.
 
 %================================================
 % DATA FOR CONFIDENCE THRESHOLDS
@@ -1092,6 +1166,14 @@ the run is performed.
 	\label{fig:threshold_comparison}
 \end{figure}
 
+Figure~\ref{fig:threshold_comparison} illustrates the effect of the
+confidence threshold on the validation predictions. At 0.1, recall is
+0.9945, but precision is 0.3130, meaning that this setting recovers nearly
+all labelled objects while also retaining many false detections. As the
+threshold increases, precision rises and recall falls. Among the displayed
+settings, the highest F1 score is 0.8559 at threshold 0.7; whether this is
+the preferred operating point depends on the relative cost of missed signs
+and false detections in the intended CARLA use case.
 
 %================================================
 % FIGURE 3: GLOBAL MAP METRICS
@@ -1143,54 +1225,90 @@ the run is performed.
 	\label{fig:map_metrics}
 \end{figure}
 
+Figure~\ref{fig:map_metrics} summarises the aggregate validation
+performance: mAP@0.50 is 0.8253, mAP@0.75 is 0.8200 and mAP@0.50:0.95 is
+0.7373. The scores remain relatively close as the IoU requirement becomes
+stricter, indicating that the aggregate result is not limited to the
+loosest localisation threshold on this validation split. This summary does
+not show how performance is distributed across classes; the per-class
+results above and the validation support for each class remain important
+for interpreting it.
 
-What can we conclude?\\
-Strong : Speed 100, 70, 80, 30 and other signs\\
+Within the reported class results, AP@0.50:0.95 is higher for speed values
+100, 70, 80 and 30 than for speed 60; the reported AP@0.50:0.95 for speed
+60 is 0.3936. Speed 20 is not represented in these results. Per-class
+interpretation should account for the number of validation examples in
+each class, which remains to be recorded alongside these results.
 
-Your model performs well on these classes.\\
-Needs improvement :Speed 120 and 50\\
+\section{Proposed Experimental Plan}
 
-Your model struggles more with these classes.\\
-Weakest class : Speed 60\\
+To isolate the effect of each change, the same data split, random seed and
+optimisation settings should be retained when comparing at least the
+following configurations:
+\begin{enumerate}
+	\item \textbf{Existing reference:} initial taxonomy and 640-pixel input;
+	\item \textbf{Experiment A:} target speed-limit taxonomy and 640-pixel input,
+	to isolate the effect of class grouping;
+	\item \textbf{Experiment B:} target taxonomy and 800-pixel input, to measure
+	the additional effect of input resolution.
+\end{enumerate}
 
-AP50:95 is only 0.3936. This class needs particular attention.
-And speed 20 isn't represented at all.
+For each run, archive the complete command, software versions, hardware
+configuration, per-epoch training log, selected checkpoint, image-processor
+configuration and evaluation report. Compare mAP@0.50:0.95, mAP@0.50,
+precision, recall and F1 at the intended operating threshold, together with
+Average Precision and ground-truth support for each speed value.
 
-\color{red}
-\section{Information to Complete for the CIR File}
+An independent test set should be reserved for final evaluation and should
+not be used to select parameters. If additional datasets are combined,
+images from the same sequence, journey or scene should be assigned in a
+way that minimises leakage between training, validation and test splits.
 
-The following information is not established by the technical material
-reviewed and must be completed by the company:
-\begin{itemize}
-	\item precise description of the use case, initial state and operational
-	constraints;
-	\item exact period covered by the work and chronology of investigations;
-	\item names, roles, qualifications and contributions of the people involved;
-	\item time spent by each person and by activity;
-	\item hardware, GPU, software environment and computational resources;
-	\item complete logs and exact configuration of the first RT-DETR training
-	run, if available;
-	\item reproducible annotation-counting procedure and dataset version;
-	\item results of the revised training run and per-class analysis;
-	\item technical decisions taken after each result and any additional tests;
-	\item licence and terms-of-use review for each dataset considered.
-\end{itemize}
+\subsection{Planned training configuration}
 
-For stronger scientific traceability, each experiment should have a record
-containing its objective and hypothesis, code version, dataset and split,
-parameters, environment, raw results, interpretation, limitations and
-decision for the next step.
-
-Recommended additions
-I would eventually add three figures:
-1. Dataset distribution: number of training and validation examples per speed-limit value.
-2. Experimental comparison: Faster R-CNN, YOLO, ViT, CoAtNet and RT-DETRv2, with a clear distinction between quantitative and qualitative results.
-3. RT-DETR results: visual examples of true positives, false positives and missed detections.
-\color{black}
+The revised training and evaluation scripts are intended to be run in a
+Python environment containing the required deep-learning dependencies.
+The parameters planned for the next run are 10 epochs, batch size 2 and
+800-pixel input resolution. The exact commands, actual parameter values,
+hardware, library versions and execution times should be recorded when
+the run is performed.
 
 \newpage
 
-\begin{thebibliography}{9}
+\begin{thebibliography}{10}
+
+	\bibitem{mogelmose2012}
+	A. Mogelmose, M. M. Trivedi and T. B. Moeslund,
+	\emph{Vision-Based Traffic Sign Detection and Analysis for Intelligent
+		Driver Assistance Systems: Perspectives and Survey},
+	IEEE Transactions on Intelligent Transportation Systems, 13(4),
+	pp. 1484--1497, 2012.
+	\url{https://doi.org/10.1109/TITS.2012.2209421}
+
+	\bibitem{ren2015}
+	S. Ren, K. He, R. Girshick and J. Sun,
+	\emph{Faster R-CNN: Towards Real-Time Object Detection with Region
+		Proposal Networks}, Advances in Neural Information Processing Systems,
+	28, 2015.
+	\url{https://arxiv.org/abs/1506.01497}
+
+	\bibitem{yolov7}
+	C.-Y. Wang, A. Bochkovskiy and H.-Y. M. Liao,
+	\emph{YOLOv7: Trainable Bag-of-Freebies Sets New State-of-the-Art for
+		Real-Time Object Detectors}, Proceedings of CVPR, pp. 7464--7475, 2023.
+	\url{https://openaccess.thecvf.com/content/CVPR2023/html/Wang_YOLOv7_Trainable_Bag-of-Freebies_Sets_New_State-of-the-Art_for_Real-Time_Object_Detectors_CVPR_2023_paper.html}
+
+	\bibitem{carla2017}
+	A. Dosovitskiy, G. Ros, F. Codevilla, A. Lopez and V. Koltun,
+	\emph{CARLA: An Open Urban Driving Simulator}, Proceedings of the
+	Conference on Robot Learning, PMLR 78, pp. 1--16, 2017.
+	\url{https://proceedings.mlr.press/v78/dosovitskiy17a.html}
+
+	\bibitem{cvbridge}
+	ROS,
+	\emph{Using CvBridge to Convert Between ROS Images and OpenCV Images},
+	ROS cv\_bridge tutorial.
+	\url{https://wiki.ros.org/cv_bridge/Tutorials/UsingCvBridgeToConvertBetweenROSImagesAndOpenCVImages}
 	
 	\bibitem{ertler2019}
 	C. Ertler, J. Mislej, T. Ollmann, L. Porzi, G. Neuhold and Y. Kuang,
@@ -1208,14 +1326,15 @@ I would eventually add three figures:
 	\bibitem{gtsdb}
 	S. Houben, J. Stallkamp, J. Salmen, M. Schlipsing and C. Igel,
 	\emph{Detection of Traffic Signs in Real-World Images: The German Traffic
-		Sign Detection Benchmark}, IJCNN, 2013.
-	\url{https://benchmark.ini.rub.de/gtsdb_dataset.html}
-	
-	\bibitem{gtsrb}
+		Sign Detection Benchmark}, International Joint Conference on Neural
+	Networks, pp. 1--8, 2013.
+	\url{https://doi.org/10.1109/IJCNN.2013.6706807}
+
+	\bibitem{stallkamp2012}
 	J. Stallkamp, M. Schlipsing, J. Salmen and C. Igel,
-	\emph{The German Traffic Sign Recognition Benchmark: A multi-class
-		classification competition}, IJCNN, 2011.
-	\url{https://www.ini.rub.de/upload/file/1470692848_f03494010c16c36bab9e/StallkampEtAl_GTSRB_IJCNN2011.pdf}
+	\emph{Man vs. computer: Benchmarking machine learning algorithms for
+		traffic sign recognition}, Neural Networks, 32, pp. 323--332, 2012.
+	\url{https://doi.org/10.1016/j.neunet.2012.02.016}
 	
 	\bibitem{rtdetrv2}
 	W. Lv, Y. Zhao, Q. Chang, K. Huang, G. Wang and Y. Liu,
@@ -1224,5 +1343,49 @@ I would eventually add three figures:
 	\url{https://arxiv.org/abs/2407.17140}
 	
 \end{thebibliography}
+
+\clearpage
+\section{Suggestions: Information to Complete for the CIR}
+
+The following information is not established by the technical material
+reviewed and must be completed by the company:
+\begin{itemize}
+	\item precise description of the use case, initial state and operational
+	constraints;
+	\item exact period covered by the work and chronology of investigations;
+	\item names, roles, qualifications and contributions of the people involved;
+	\item time spent by each person and by activity;
+	\item hardware, GPU, software environment and computational resources;
+	\item complete logs and exact configuration of the first RT-DETR training
+	run, if available;
+	\item exact GTSDB training and validation split, class mapping, annotation
+	support per class, training configuration and evaluation command, to make
+	the comparison with MTSD interpretable;
+	\item reproducible annotation-counting procedure and dataset version;
+	\item results of the revised training run and per-class analysis;
+	\item technical decisions taken after each result and any additional tests;
+	\item licence and terms-of-use review for each dataset considered.
+\end{itemize}
+
+For stronger scientific traceability, each experiment should have a record
+containing its objective and hypothesis, code version, dataset and split,
+parameters, environment, raw results, interpretation, limitations and
+decision for the next step.
+
+The following figures would make the remaining evidence easier to assess:
+\begin{enumerate}
+	\item distribution of training and validation examples for each speed-limit
+	value;
+	\item comparison of Faster R-CNN, YOLO, ViT, CoAtNet and RT-DETRv2,
+	clearly distinguishing quantitative results from qualitative observations;
+	\item representative RT-DETR predictions showing true positives, false
+	positives and missed detections.
+\end{enumerate}
+
+For the target CARLA--ROS system, also record the camera configuration,
+image topic and message format, Python inference interface, output format,
+measured inference latency and processing rate, and representative
+end-to-end test scenarios. These items should be completed as the
+implementation and experiments progress.
 
 \end{document}

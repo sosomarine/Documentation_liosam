@@ -104,7 +104,7 @@
     text width=0.6*\paperwidth,
     align=center
     ] at (\paperwidth/2,0.65\paperheight)
-    {\textbf{Détection des panneaux de limitation de vitesse par vision - État des travaux}};
+    {\textbf{Traffic Sign Detection in CARLA}};
     
     % identification projet
     \node[black!50] (proj) at (\paperwidth/2,0.5*\paperheight) {\LARGE Identification du projet};
