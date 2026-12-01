@@ -1,0 +1,658 @@
+\documentclass[
+documentTitle = Architecture et fonctionnement du code autour du simulateur,
+projectName = SDV/SDP,
+projectReference = ,
+projectClient = ,
+classificationLevel = Interne % Public, Interne, Restreint, Confidentiel
+]{./documentation_template_latex/templateInno}
+% For a T&S document in latex format, you must provide the following information :
+% - language (french or english)
+% - Document title
+% - Project name, reference, client
+% - Version, date, author, description, categorie de modification ('A','B','C')
+%   - Catégorie A : modifications ne nécessitant qu’une lecture seule de l’utilisateur
+%   - Catégorie B : modifications nécessitant une formation auprès des utilisateurs concernés
+%   - Catégorie C : modifications nécessitant une mise en situation au poste de travail auprès des utilisateurs concernés
+% - Classification level : "Public", "Interne", "Restreint", "Confidentiel"
+%   - Public : The data is public and can be shared outside the company.
+%   - Interne : The data can be published freely within the company and to all employees. It may be communicated to specific external entities.
+%   - Restreint : The data is only accessible to authorized internal staff or managers concerned by the document.
+%   - Confidentiel : The data is strictly reserved for certain duly identified persons within the company.
+
+
+% Latex author description is a table with
+% version, date, author, approving officer, decription, modification category (A,B,C)
+% for each revision of the document.
+% If you modify the document, add a new row to the table.
+\newcommand{\deffoo}[1]{\gdef\foo{#1}#1} % to retrieve number of last revision for header
+\def\foo{0}
+\author{\footnotesize
+	\begin{tabular}{|>{\collectcell\deffoo}c<{\endcollectcell}|c|M{1.5cm}|M{1.5cm}|M{8cm}|M{1.8cm}|} % to collect last version nb
+		\hline
+		Version & Date & Autor & Approver & Description & \begin{tabular}{@{}c@{}}Modification \\ type \end{tabular} \\\hline
+		1.0 & 18/11/26 & & s.vera & Création document & A \\ \hline
+		& & & & & \\ \hline
+		& & & & & \\ \hline
+		& & & & & \\ \hline
+		&  & & & & \\ \hline
+	\end{tabular}
+}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[french]{babel}
+\usepackage{geometry}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usepackage{float}
+
+\geometry{margin=2.4cm}
+%\hypersetup{
+%  colorlinks=true,
+%  linkcolor=blue,
+%  urlcolor=blue,
+%  pdftitle={Documentation technique - détection des panneaux de limitation de vitesse},
+%  pdfauthor={À compléter}
+%}
+\setlist{nosep}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+\newcommand{\acompleter}[1]{\textcolor{red}{[À compléter : #1]}}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  keepspaces=true,
+  showstringspaces=false
+}
+
+\begin{document}
+
+%\begin{titlepage}
+%  \centering
+%  \vspace*{2cm}
+%  {\Large Documentation technique -- activité de R\&D\par}
+%  \vspace{1.2cm}
+%  {\huge\bfseries Détection des panneaux de limitation de vitesse par vision\\
+%  \vspace{0.3cm}
+%  \large RT-DETRv2 et jeu de données MTSD\par}
+%  \vspace{1.5cm}
+%  {\large État des travaux et résultats disponibles\par}
+%  \vfill
+%  \begin{tabular}{>{\bfseries}p{5.2cm}p{8cm}}
+%    Société & \acompleter{nom de la société} \\
+%    Projet / opération & \acompleter{nom et référence interne} \\
+%    Responsable scientifique & \acompleter{nom, fonction} \\
+%    Contributeurs & \acompleter{noms et rôles} \\
+%    Période couverte & \acompleter{dates exactes des travaux} \\
+%    Version du document & 1.1 -- 25 novembre 2026 \\
+%  \end{tabular}
+%  \vfill
+%  \begin{minipage}{0.9\textwidth}
+%    \small
+%    Ce document décrit les travaux techniques réalisés et les modifications
+%    préparées dans le dépôt logiciel. Les améliorations associées aux
+%    modifications récentes ne sont pas présentées comme acquises : elles
+%    nécessitent un nouvel entraînement et une nouvelle évaluation. Les
+%    informations administratives, les temps passés, les moyens mobilisés et
+%    l'éligibilité au CIR restent à compléter et à valider par la société.
+%  \end{minipage}
+%\end{titlepage}
+
+\maketitle
+
+\tableofcontents
+\newpage
+
+\section{Résumé}
+
+Le travail porte sur la détection et la classification de panneaux routiers
+dans des images, avec un intérêt métier particulier pour les limitations de
+vitesse. Le modèle utilisé est RT-DETRv2 avec un backbone ResNet-50, initialisé
+à partir du checkpoint public
+\code{PekingU/rtdetr_v2_r50vd}, puis adapté au jeu de données Mapillary Traffic
+Sign Dataset (MTSD).
+
+Une première version a été entraînée avec une taxonomie large et déséquilibrée.
+L'évaluation disponible porte sur 5\,320 images de validation et 1\,510 boîtes
+annotées. Elle donne un mAP@0.50:0.95 de 0,1398. À un seuil de confiance de
+0,5, le rappel est de 11,46\,\%. Une seconde mesure du même checkpoint à un
+seuil de 0,1 fait monter le rappel à 47,15\,\%, mais la précision tombe à
+3,10\,\%. Le mAP reste identique : le seuil modifie le nombre de prédictions
+conservées, pas les performances intrinsèques mesurées par le mAP.
+
+À la suite de cette analyse, le code a été préparé pour une nouvelle
+expérimentation ciblée : conserver les valeurs numériques des limitations de
+vitesse comme classes distinctes, regrouper les autres panneaux en
+\code{other-sign}, passer de 640 à 800 pixels et sélectionner le checkpoint
+sur le mAP de validation. Ces changements ont passé des tests unitaires
+ciblés et une vérification syntaxique, mais aucun nouvel entraînement avec
+ces paramètres n'a encore été exécuté dans l'environnement de développement
+utilisé pour préparer ce document.
+
+\section{Contexte et objectif technique}
+
+\subsection{Besoin}
+
+L'objectif étudié est de localiser les panneaux dans une image routière et
+d'associer à chaque panneau détecté une classe correspondant à sa limitation
+de vitesse. Le système est un détecteur d'objets : il produit des boîtes
+englobantes, des scores et des classes. Dans cette approche, la valeur de
+vitesse est prédite comme une classe du détecteur ; il ne s'agit pas d'une
+lecture OCR de chiffres suivie d'une règle de décision.
+
+\subsection{Difficultés techniques}
+
+Les principales difficultés observées ou à traiter sont les suivantes :
+\begin{itemize}
+  \item les panneaux peuvent occuper une petite partie de l'image ;
+  \item les images MTSD contiennent de nombreuses catégories et variantes ;
+  \item les occurrences par classe sont fortement inégales ;
+  \item le score de confiance utilisé en exploitation influence fortement
+        le compromis entre panneaux manqués et fausses détections ;
+  \item une baisse de la loss d'entraînement ne garantit pas, à elle seule,
+        une hausse de la qualité de détection mesurée sur des images tenues
+        à l'écart.
+\end{itemize}
+
+L'incertitude technique principale est la capacité d'un modèle généraliste de
+détection à localiser correctement des panneaux parfois petits et à
+discriminer leurs valeurs de vitesse dans des conditions visuelles variées,
+avec la distribution et la quantité d'annotations disponibles.
+
+\section{Données et protocole}
+
+\subsection{Jeu de données}
+
+Le jeu utilisé est le sous-ensemble MTSD entièrement annoté. Les fichiers de
+split locaux contiennent 36\,589 identifiants d'images d'entraînement et
+5\,320 identifiants d'images de validation. Les images de validation sont
+associées à leurs annotations locales. Le script d'entraînement n'utilise
+pas le split de test pour choisir un checkpoint.
+
+Un comptage local des annotations exploitables, avec exclusion des objets
+marqués non inclus et des boîtes traversant la frontière panoramique, a
+identifié environ 10\,181 boîtes dans le split train et 1\,510 dans le split
+validation. Les annotations train comportent 260 libellés source distincts.
+La classe \code{other-sign} représente 5\,894 boîtes du train et 1\,033
+boîtes de validation dans le comptage réalisé avant le regroupement proposé.
+
+\subsection{Modèle et réglages de la première version}
+
+La première version du script charge RT-DETRv2 ResNet-50 préentraîné, remplace
+la tête de classification pour correspondre aux classes MTSD sélectionnées
+et ajuste le modèle sur les données locales. Le processeur d'images enregistré
+avec le checkpoint indique une taille de 640 par 640 pixels.
+
+Les valeurs par défaut visibles dans le script initial étaient de 10 époques,
+une taille de lot de 2, un taux d'apprentissage de \(5\times10^{-5}\) et un
+weight decay de \(10^{-4}\). En l'absence du journal complet de la première
+exécution, ces valeurs sont rapportées comme paramètres par défaut du script,
+et non comme paramètres confirmés de l'exécution ayant produit le checkpoint.
+
+\subsection{Taxonomie initiale}
+
+Le script initial conservait séparément les catégories ayant au moins 20
+instances dans le split d'entraînement. Les catégories moins fréquentes
+étaient affectées à \code{other-sign}. Les suffixes MTSD tels que
+\code{--g1} et \code{--g2} étaient traités comme des catégories distinctes.
+Le checkpoint évalué possède 55 classes de sortie ; 53 classes présentent
+des boîtes de vérité terrain dans le split de validation.
+
+\section{Première expérimentation et résultats mesurés}
+
+\subsection{Métriques}
+
+L'outil d'évaluation local traite jusqu'à 100 prédictions par image et calcule
+l'Average Precision avec interpolation sur 101 points, pour les seuils
+d'intersection sur union (IoU) de 0,50 à 0,95 par pas de 0,05. Le mAP
+rapporté est une moyenne macro sur les classes présentes dans la vérité
+terrain de validation.
+
+Le rappel et la précision ponctuels sont calculés séparément à un seuil de
+confiance donné, avec une correspondance à IoU \(\geq 0,5\). Le mAP est
+calculé à partir des prédictions non filtrées par le seuil ponctuel ; c'est
+pourquoi les résultats mAP des deux évaluations ci-dessous sont identiques.
+
+\subsection{Résultats}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Résultats disponibles pour le checkpoint initial.}
+  \label{tab:resultats-initiaux}
+  \begin{tabular}{lrr}
+    \toprule
+    Mesure & Seuil 0,5 & Seuil 0,1 \\
+    \midrule
+    Images évaluées & 5\,320 & 5\,320 \\
+    Classes avec vérité terrain & 53 & 53 \\
+    mAP@0.50:0.95 & 0,1398 & 0,1398 \\
+    mAP@0.50 & 0,1834 & 0,1834 \\
+    mAP@0.75 & 0,1588 & 0,1588 \\
+    Précision ponctuelle & 44,82\,\% & 3,10\,\% \\
+    Rappel ponctuel & 11,46\,\% & 47,15\,\% \\
+    F1 ponctuel & 18,25\,\% & 5,82\,\% \\
+    Vrais positifs & 173 & 712 \\
+    Faux positifs & 213 & 22\,260 \\
+    Faux négatifs & 1\,337 & 798 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Les rapports sources sont
+\code{outputs/rtdetr_traffic_signs/validation_metrics.json}
+(seuil 0,5) et
+\code{outputs/rtdetr_traffic_signs/validation_metrics_0.1.json}
+(seuil 0,1), dans le dossier \code{9.Entrainement}.
+
+\subsection{Interprétation}
+
+Le score de confiance est un filtre de sortie, pas une mesure de qualité
+globale. À 0,1, le modèle conserve davantage de propositions : il retrouve
+plus de boîtes annotées, mais produit un nombre très important de fausses
+détections. Le seuil 0,1 utilisé par le script d'inférence correspond donc
+à un compromis très permissif pour ce checkpoint.
+
+Le mAP@0.50:0.95 de 0,1398 et le rappel de 11,46\,\% au seuil 0,5 indiquent
+que le premier résultat est insuffisant pour conclure à une détection
+fiable. La classe regroupée \code{other-sign} contient à elle seule 1\,033
+boîtes de validation. Les résultats par classe sont également très variables,
+ce qui motive la réduction du nombre de catégories et la concentration sur
+les limitations de vitesse.
+
+\section{Expérimentations exploratoires}
+
+Avant et en parallèle de l'expérimentation RT-DETR, plusieurs modèles et
+approches ont été examinés dans les dossiers numérotés du projet. Les
+conclusions ci-dessous reprennent les notes locales et les sorties
+disponibles. Quand une note ne fournit pas de protocole ou de métrique,
+l'observation est qualifiée de qualitative et n'est pas assimilée à un
+résultat benchmark reproductible.
+
+\subsection{YOLO préentraîné générique}
+
+Le script \code{test_yolo.py} charge un modèle Ultralytics préentraîné et le
+lance sur l'image de démonstration publique \code{bus.jpg}. La sortie locale
+montre des détections de bus et de personnes. Il s'agit d'un test de bon
+fonctionnement de l'inférence sur des catégories génériques, pas d'un essai
+d'un détecteur spécialisé en panneaux. Cette étape confirme le fonctionnement
+du pipeline YOLO, mais ne permet pas de conclure sur l'identification des
+limitations de vitesse.
+
+\subsection{YOLOv8m local}
+
+Le dossier contient un checkpoint \code{best_yolov8m.pt} et un script de
+prédiction appliqué à une image locale. La conclusion consignée signale une
+quantité insuffisante de données/étiquettes exploitables et un comportement
+intermittent : la limitation à 60 km/h est parfois détectée, parfois manquée.
+Aucun rapport chiffré de précision, rappel ou mAP n'est fourni dans la note.
+Cette expérimentation n'a donc pas permis d'établir une performance
+reproductible ni une couverture suffisamment robuste des valeurs de vitesse.
+
+\subsection{Classifieur ViT GTSRB}
+
+Le script utilise le modèle
+\code{kelvinandreas/vit-traffic-sign-GTSRB} comme classifieur d'image, sur un
+crop chargé depuis \code{panneau_2_crop.jpg}. Contrairement à un détecteur,
+ce modèle attribue une classe à l'image fournie et ne renvoie pas de boîte
+localisant le panneau.
+
+La note de test indique des résultats instables, y compris après recadrage.
+Elle rapporte notamment des confusions de limitations à 120 ou 130 km/h vers
+la classe 30 km/h et des résultats meilleurs, mais non constants, pour 70 et
+80 km/h. Le recadrage manuel n'a donc pas été retenu comme solution générale :
+il ne corrige pas de façon démontrée les erreurs de classification et ne
+résout pas le problème de localisation dans une scène.
+
+\subsection{Détecteur YOLOv8 personnalisé}
+
+Le projet tiers est présenté comme un détecteur YOLOv8 entraîné sur des
+données Mapillary complétées par des panneaux locaux. Son code prévoit
+l'inférence sur plusieurs images de reconnaissance et un seuil de confiance
+de 0,1. La conclusion de test locale signale néanmoins des résultats
+insatisfaisants sur les panneaux examinés et indique que le modèle YOLO
+générique détectait mieux les voitures que les panneaux dans ces essais.
+
+Cette conclusion est une observation qualitative : les dossiers ne
+contiennent pas, pour cet essai, de rapport métrique comparable à celui du
+jeu MTSD RT-DETR. Elle est aussi à distinguer des affirmations générales du
+README amont, qui ne remplacent pas une validation sur les images et les
+classes métier du projet.
+
+\subsection{Faster R-CNN sur GTSDB}
+
+Cette piste s'appuie sur Faster R-CNN Inception-ResNet-v2 atrous et sur le
+German Traffic Sign Detection Benchmark (GTSDB). Le code et la carte
+d'étiquettes locale définissent seulement trois classes : \code{prohibitory},
+\code{mandatory} et \code{danger}. La classe \code{mandatory} regroupe des
+panneaux obligatoires, mais ne distingue pas les valeurs numériques de
+limitation de vitesse.
+
+Le notebook local \code{Evaluation.ipynb} contient une évaluation à IoU 0,50
+avec un mAP global de 0,9577 rapporté pour ces trois catégories. Les AP affichées sont
+1,0000 pour \code{prohibitory}, 0,9366 pour \code{mandatory} et 0,9365 pour
+\code{danger}. La même analyse donne un mAP de 0,6860 pour les petites
+détections, 0,8662 pour les moyennes et 0,8210 pour les grandes, selon les
+intervalles de largeur définis dans le notebook. Cela indique une difficulté
+particulière sur les petites boîtes dans cette évaluation.
+
+Le résultat est encourageant pour la détection grossière de panneaux sur
+GTSDB, mais n'est pas directement comparable au mAP@0.50:0.95 mesuré sur
+MTSD : les données, le nombre de classes et les conditions de calcul
+diffèrent. La limite déterminante pour le besoin du projet demeure la
+taxonomie à trois catégories, qui ne permet pas de restituer une vitesse
+comme 30, 50 ou 80 km/h. La conclusion locale classe donc cette solution
+comme insuffisante pour identifier la valeur de limitation.
+
+\subsection{Classifieur CoAtNet GTSRB}
+
+Le checkpoint CoAtNet du dépôt est un classifieur des 43 classes GTSRB. Le
+script local \code{predict\_stage1\_image.py} traite une image à la fois et
+renvoie les classes les plus probables. Son prétraitement redimensionne
+l'image puis applique un recadrage centré vers 224 par 224 pixels ; il ne
+détecte pas les boîtes de plusieurs panneaux dans une scène.
+
+La note locale rapporte une très bonne réponse qualitative sur l'image
+\code{panneau_9.jpg} et indique qu'un recadrage manuel préalable ne semblait
+pas nécessaire dans ce test. Elle signale toutefois une incertitude sur les
+images contenant plusieurs panneaux. Aucun score chiffré propre à cet essai
+image par image n'est fourni. Les scores élevés mentionnés dans le README
+amont concernent l'évaluation GTSRB et ne sont pas des résultats mesurés sur
+les images routières du projet.
+
+\subsection{Modèles non évalués localement}
+
+Les notes des deux dossiers indiquent explicitement que les modèles n'ont pas
+été testés localement. Le dossier \code{7.dima806} contient un modèle de
+classification de panneaux référencé depuis Hugging Face ; le dossier
+\code{8.cvtechniques} contient un checkpoint YOLOv11 et des éléments de
+validation associés à un autre projet. Les performances affichées dans leurs
+cartes ou README amont ne sont pas reprises comme résultats du présent projet,
+car elles n'ont pas été vérifiées sur les mêmes images, annotations et
+classes.
+
+\subsection{Synthèse comparative}
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{2.8cm}
+                  >{\raggedright\arraybackslash}p{3.1cm}
+                  >{\raggedright\arraybackslash}p{7.1cm}}
+  \caption{Bilan des pistes exploratoires documentées dans les dossiers 1 à 8.}
+  \label{tab:bilan-autres-modeles}\\
+  \toprule
+  Piste & Type d'essai & Conclusion pour le besoin de limitation de vitesse \\
+  \midrule
+  \endfirsthead
+  \toprule
+  Piste & Type d'essai & Conclusion pour le besoin de limitation de vitesse \\
+  \midrule
+  \endhead
+  \code{1.yolo} &
+  Inférence YOLO générique sur une image de bus &
+  Bus/personnes détectés ; pas de validation d'un modèle spécialisé en panneaux. \\
+  \code{2.phearith} &
+  YOLOv8m sur image locale &
+  Détection de 60 km/h intermittente ; couverture et métriques insuffisantes. \\
+  \code{3.kelvinandreas} &
+  Classification ViT sur crop &
+  Confusions entre valeurs proches et résultats instables ; pas de localisation d'objets. \\
+  \code{4.flucus} &
+  YOLOv8 personnalisé &
+  Résultats locaux jugés insatisfaisants dans les notes ; pas de métriques comparables. \\
+  \code{5.aarcosg} &
+  Faster R-CNN, GTSDB, trois classes &
+  mAP indiqué dans le notebook de 0,9577 à IoU 0,50, mais catégories trop larges pour lire une valeur de vitesse. \\
+  \code{6.Shijunqiang} &
+  Classification CoAtNet GTSRB sur une image &
+  Résultat qualitatif jugé très bon sur un exemple ; ne remplace pas un détecteur multi-panneaux. \\
+  \code{7.dima806} &
+  Modèle référencé, non évalué localement &
+  Aucun résultat projet à rapporter. \\
+  \code{8.cvtechniques} &
+  Checkpoint disponible, non évalué localement &
+  Aucun résultat projet à rapporter. \\
+  \bottomrule
+\end{longtable}
+
+Ces essais exploratoires montrent que de bonnes performances de classification
+sur un panneau isolé ou de détection sur quelques catégories générales ne
+suffisent pas nécessairement à résoudre la tâche complète : localiser un ou
+plusieurs panneaux dans une scène, puis distinguer leur valeur numérique.
+Les résultats GTSRB, GTSDB, LISA/Mapillary et MTSD ne doivent pas être
+comparés directement sans harmoniser les classes, les splits et les métriques.
+Cette comparaison motive l'évaluation d'un détecteur multi-classes sur MTSD
+avec une taxonomie alignée sur le besoin métier.
+
+\section{Évolutions préparées après l'analyse}
+
+Les éléments de cette section décrivent des modifications du code. Ils ne
+constituent pas des résultats expérimentaux : ceux-ci devront être mesurés
+après réentraînement.
+
+\subsection{Regroupement des classes}
+
+La nouvelle fonction de normalisation conserve les valeurs numériques de
+limitation de vitesse et les traite comme des classes distinctes. Les
+variantes MTSD d'une même valeur sont fusionnées : par exemple,
+\code{regulatory--maximum-speed-limit-30--g1} et
+\code{regulatory--maximum-speed-limit-30--g3} deviennent une seule classe.
+Les libellés de type \code{maximum-speed-limit-led-60} sont également
+normalisés vers la valeur 60.
+
+Tous les panneaux qui ne sont pas des limitations de vitesse sont regroupés
+sous la classe \code{other-sign}. Le parcours du split train a identifié
+17 valeurs de vitesse : 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 60, 70, 80,
+90, 100, 110 et 120. Le modèle résultant comporte donc 18 classes, sous
+réserve que ces catégories restent représentées après filtrage des
+annotations.
+
+Cette réduction vise à aligner la taxonomie sur le besoin métier et à éviter
+de consacrer des sorties du modèle à des variantes de panneaux non requises.
+Elle ne crée pas de nouvelles données : certaines valeurs rares peuvent
+rester difficiles à apprendre.
+
+\subsection{Résolution d'entrée}
+
+La taille du processeur d'image a été rendue configurable par
+\code{--image-size} et sa nouvelle valeur par défaut est 800 par 800 pixels,
+contre 640 par 640 dans le checkpoint initial. L'hypothèse est qu'une
+résolution plus élevée conserve davantage d'information utile pour les
+panneaux de petite taille. Le processeur sauvegardé avec le modèle est utilisé
+aussi lors de l'évaluation et de l'inférence.
+
+Le gain attendu n'est pas encore mesuré. Une résolution supérieure augmente
+la mémoire nécessaire et le temps de calcul ; la taille de lot pourra devoir
+être réduite en fonction du matériel.
+
+\subsection{Sélection des checkpoints}
+
+Le script initial enregistrait le checkpoint associé à la plus faible loss
+de validation. Le code modifié calcule désormais, à chaque époque, le
+mAP@0.50:0.95 sur les prédictions de validation et enregistre le checkpoint
+lorsque ce mAP dépasse le meilleur score précédent. La loss de validation
+reste calculée et journalisée, mais elle ne commande plus la sélection du
+checkpoint.
+
+Les fonctions d'AP et de mAP ont été placées dans un module partagé par le
+script d'entraînement et le script d'évaluation. Le but est que la sélection
+en cours d'entraînement et le rapport final reposent sur le même calcul.
+
+\subsection{Seuil d'évaluation et chemins de sortie}
+
+Le seuil par défaut de précision/rappel dans l'évaluateur est passé à 0,1,
+afin de correspondre au seuil configuré dans le script d'inférence. Ce
+changement ne modifie pas le mAP.
+
+Le nouveau checkpoint est destiné au dossier
+\code{9.Entrainement/outputs/rtdetr_speed_limits}. Ce chemin distinct évite
+d'écraser le checkpoint de la première expérimentation sous
+\code{outputs/rtdetr_traffic_signs}. Les chemins par défaut d'évaluation et
+d'inférence ont été alignés sur le nouveau dossier.
+
+\section{Vérifications effectuées et état actuel}
+
+Les contrôles suivants ont été exécutés après les modifications :
+\begin{itemize}
+  \item quatre tests unitaires ciblant la normalisation des classes et le
+        calcul du mAP ont réussi ;
+  \item la compilation syntaxique des scripts Python modifiés a réussi ;
+  \item le nombre de classes de vitesse a été vérifié en parcourant les
+        annotations train locales.
+\end{itemize}
+
+Le nouvel entraînement et l'évaluation du nouveau checkpoint ne sont pas
+encore réalisés. L'environnement utilisé pour les contrôles ne disposait pas
+de PyTorch ni de Transformers ; il n'a donc pas été possible d'exécuter un
+forward pass RT-DETR ou de confirmer le comportement en mémoire à 800 pixels.
+Le modèle initial et ses métriques restent les seuls résultats de performance
+disponibles à la date de cette version.
+
+\section{Protocole proposé pour la suite}
+
+Pour mesurer les effets sans confondre les facteurs, il est recommandé de
+conserver le même split, la même graine et les mêmes paramètres d'optimisation,
+puis de comparer au minimum :
+\begin{enumerate}
+  \item le modèle initial (640 pixels, taxonomie initiale), à titre de
+        référence déjà mesurée ;
+  \item la taxonomie ciblée à 640 pixels, pour isoler l'effet du regroupement
+        de classes ;
+  \item la taxonomie ciblée à 800 pixels, pour mesurer l'effet combiné de la
+        nouvelle résolution.
+\end{enumerate}
+
+Pour chaque entraînement, archiver la commande complète, le journal par
+époque, le checkpoint sélectionné, la configuration du processeur et le
+rapport JSON d'évaluation. Comparer les mAP@0.50:0.95, mAP@0.50, précision,
+rappel et F1 au seuil d'exploitation, ainsi que l'AP par valeur de vitesse.
+Les résultats doivent être mesurés sur le même split de validation. Le split
+de test, s'il est disponible et approprié, doit rester indépendant de la
+sélection de paramètres et servir à une évaluation finale.
+
+\subsection{Commande de réentraînement}
+
+Depuis le dossier \code{9.Entrainement/ros-pkg-sdv-perception}, avec un
+environnement Python contenant PyTorch et Transformers :
+\begin{lstlisting}[language=bash]
+python3 train_rtdetr.py --epochs 10 --batch-size 2 --image-size 800
+python3 evaluate_rtdetr.py
+\end{lstlisting}
+
+La première commande utilise le split officiel MTSD si les images et
+annotations locales sont disponibles. La seconde écrit le rapport par défaut
+dans \code{9.Entrainement/outputs/rtdetr_speed_limits/validation_metrics.json}.
+Les valeurs de matériel, versions de bibliothèques, temps d'exécution et
+configuration effectivement utilisés sont à consigner après lancement.
+
+\section{suite}
+Alors en fait ce dataset n'est pas assez complet pour les limitations de vitesse :
+Dataset: this is the biggest issue. The training annotations contain about 657 speed-limit boxes across 17 values, but validation has only 81 such boxes across 15 values. Some speed classes have only a handful of examples, making their scores unreliable. Add and label more examples—especially for the rare speeds—and keep a separate holdout for evaluation. More epochs alone won’t create the missing examples.
+
+Donc, recherche d'un autre dataset :
+\begin{itemize}
+	\item GTSDB \url{https://github.com/houbensebastian/GermanTrafficSignBenchmarks} \\ \url{https://sid.erda.dk/public/archives/ff17dc924eba88d5d01a807357d6614c/published-archive.html}
+	\item TT100K
+	\item Mapillary (déjà testé)
+	\item GTSRB, que j'avais essayé aussi (dataset pour la classification) \url{https://sid.erda.dk/public/archives/daaeac0d7ce1152aea9b61d9f1e19370/published-archive.html}
+	\item Un mix de dataset : \url{https://zenodo.org/records/23527395}
+	\item \url{https://openaccess.thecvf.com/content_cvpr_2016/html/Zhu_Traffic-Sign_Detection_and_CVPR_2016_paper.html} cropped for classification
+\end{itemize}
+
+Possible to use 2 IA, one from object detection and the other one with a classification model.
+
+\begin{figure}[H]
+	\centering
+	\begin{tikzpicture}
+		\tikzset{monrectangle/.style={rectangle, draw, fill=blue!15}, minimum width=4cm, rounded corners, align=center, inner ysep = 3mm}
+		
+		\node[draw, monrectangle] (rect1)
+		{Full road image};
+		
+		\node[draw, monrectangle, below=of rect1] (rect2)
+		{YOLO object detector \\
+			Find speed-limit signs + bounding boxes};
+		
+		\node[draw, monrectangle, below=of rect2] (rect3)
+		{Crop detected signs};
+		
+		\node[draw, monrectangle, below=of rect3] (rect4)
+		{Classification model \\
+		Recognize 30, 50, 70, 90, 110, etc.};
+	
+	\draw[-stealth, line width=0.5mm] (rect1.south) -- (rect2.north);
+	\draw[-stealth, line width=0.5mm] (rect2.south) -- (rect3.north);
+	\draw[-stealth, line width=0.5mm] (rect3.south) -- (rect4.north);
+	\draw[-stealth, line width=0.5mm] (rect4.south) -- ++(0,-0.5) node[below] {Predicted speed limit};
+	\end{tikzpicture}
+\caption{Possible architecture for IA}
+\end{figure}
+
+
+\section{Éléments à compléter pour le dossier de l'entreprise}
+
+\begin{itemize}
+  \item description précise du cas d'usage et des contraintes opérationnelles ;
+  \item état de l'art interne/externe consulté et limites identifiées avant
+        les essais ;
+  \item période exacte, personnes impliquées, qualifications et temps passés ;
+  \item matériel, GPU, environnement logiciel et coûts de calcul mobilisés ;
+  \item journaux de la première exécution et commande exacte ayant produit le
+        checkpoint initial, s'ils sont disponibles ;
+  \item résultats du nouvel entraînement et analyse des écarts par classe ;
+  \item décisions prises à la suite des résultats et éventuels essais
+        complémentaires.
+\end{itemize}
+
+Cette note constitue une base de traçabilité technique. La qualification de
+l'opération au regard du Crédit d'Impôt Recherche et la validation des
+justificatifs relèvent des responsables compétents de l'entreprise et de son
+conseil fiscal.
+
+\section{Références techniques internes}
+
+\begin{itemize}
+  \item Script d'entraînement :
+        \path{9.Entrainement/ros-pkg-sdv-perception/train_rtdetr.py}
+  \item Script d'évaluation :
+        \path{9.Entrainement/ros-pkg-sdv-perception/evaluate_rtdetr.py}
+  \item Normalisation des classes :
+        \path{9.Entrainement/ros-pkg-sdv-perception/rtdetr_labels.py}
+  \item Calcul des métriques :
+        \path{9.Entrainement/ros-pkg-sdv-perception/rtdetr_metrics.py}
+  \item Tests ciblés :
+        \path{9.Entrainement/ros-pkg-sdv-perception/test_rtdetr_helpers.py}
+  \item Dataset MTSD local :
+        \path{9.Entrainement/data/mtsd_v2_fully_annotated/README.md}
+  \item Rapport initial au seuil 0,5 :
+        \path{9.Entrainement/outputs/rtdetr_traffic_signs/validation_metrics.json}
+  \item Rapport initial au seuil 0,1 :
+        \path{9.Entrainement/outputs/rtdetr_traffic_signs/validation_metrics_0.1.json}
+  \item Rapport technique MTSD :
+        \url{https://arxiv.org/abs/1909.04422}
+  \item Essai YOLO générique :
+        \path{1.yolo/test_yolo.py} et \path{1.yolo/runs/detect/predict/bus.jpg}
+  \item Conclusion YOLOv8m :
+        \path{2.phearith/conclu.txt}
+  \item Conclusion classifieur ViT :
+        \path{3.kelvinandreas/conclu.txt}
+  \item Conclusion YOLOv8 personnalisé :
+        \path{4.flucus/Traffic-Sign-Detection-AI/conclu.txt}
+  \item Évaluation Faster R-CNN :
+        \path{5.aarcosg/Evaluation.ipynb},
+        \path{5.aarcosg/conclu.txt} et
+        \path{5.aarcosg/scripts/gtsdb3_label_map.pbtxt}
+  \item Conclusion CoAtNet et script de prédiction :
+        \path{6.Shijunqiang/conclu.txt} et
+        \path{6.Shijunqiang/two-stage-robust-traffic-sign-classification/evaluation/predict_stage1_image.py}
+  \item Modèles non testés :
+        \path{7.dima806/conclu.txt} et \path{8.cvtechniques/conclu.txt}
+\end{itemize}
+
+\end{document}

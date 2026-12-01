@@ -12,32 +12,25 @@
 \RequirePackage[french]{babel}
 
 \RedeclareSectionCommand[style=section]{chapter} % remove pagebreak after chapter
+\renewcommand{\thesection}{\arabic{section}}
 
 % TandS options specific to document
 \usepackage{collcell}% to extract cell value from tabular array
 \newcommand{\foo}[1]{\renewcommand{\foo}{#1}} % number of last revision extracted
-\RequirePackage{l3keys2e}
-\DeclareKeys{
-documentTitle.store = \documentTitle,
-projectName.store = \projectName,
-projectReference.store = \projectReference,
-projectClient.store = \projectClient,
-classificationLevel.store = \classificationLevel
-}
-\SetKeys{
-documentTitle = ,
-projectName = ,
-projectReference = ,
-projectClient = ,
-classificationLevel = Public,
-}
-\ProcessKeyOptions
+\RequirePackage{kvoptions}
+\SetupKeyvalOptions{family=templateInno,prefix=templateInno@}
+\DeclareStringOption[]{documentTitle}
+\DeclareStringOption[]{projectName}
+\DeclareStringOption[]{projectReference}
+\DeclareStringOption[]{projectClient}
+\DeclareStringOption[Public]{classificationLevel}
+\ProcessKeyvalOptions*
+\let\documentTitle\templateInno@documentTitle
+\let\projectName\templateInno@projectName
+\let\projectReference\templateInno@projectReference
+\let\projectClient\templateInno@projectClient
+\let\classificationLevel\templateInno@classificationLevel
 \title{\documentTitle}
-
-
-% typesetting and hyperlinks
-\RequirePackage[hidelinks]{hyperref}
-\RequirePackage{url}
 
 %% Figures
 \RequirePackage{graphicx}      % include this line if your document contains figures
@@ -72,6 +65,7 @@ classificationLevel = Public,
 \definecolor{tnsfontcolor}{RGB}{52,90,138}
 \definecolor{tnsfontcolor2}{RGB}{79,129,189}
 \definecolor{tnsfontcolor3}{RGB}{89,89,89}
+\definecolor{tnsfontcolor1}{RGB}{143,0,255}
 \addtokomafont{chapter}{\color{tnsfontcolor}}
 \addtokomafont{section}{\color{tnsfontcolor2}}
 \addtokomafont{subsection}{\color{tnsfontcolor3}}
@@ -81,6 +75,15 @@ classificationLevel = Public,
 \newkomafont{subsectionprefix}{\color{tnsfontcolor3}}
 %\newkomafont{subsubsectionprefix}{\color{tnsfontcolor3}}
 
+
+% typesetting and hyperlinks
+\RequirePackage[colorlinks = true,
+            linkcolor = black,
+            urlcolor  = tnsfontcolor,
+            citecolor = tnsfontcolor3,
+            anchorcolor = black]{hyperref}
+            
+            
 % front page (https://tex.stackexchange.com/questions/388154/redefine-titlepage-in-custom-class)
 \renewcommand*{\maketitle}{%
 \begin{titlepage}
@@ -88,12 +91,21 @@ classificationLevel = Public,
     shift={($(current page.south west)$)}
     ]
     % contour
-    \fill[shade,left color={rgb,255:red,79;green,155;blue,231},right color={rgb,255:red,60;green,84;blue,156}] (0,0) rectangle (\paperwidth,\paperheight);
+    \fill[shade,left color={rgb,255:red,155;green,184;blue,235},right color={rgb,255:red,0;green,21;blue,74}] (0,0) rectangle (\paperwidth,\paperheight);
     \fill[white, rounded corners=2mm] (1.1cm,1.1cm) rectangle (\paperwidth-1.1cm,\paperheight-1.1cm);
     % Englab logo
-    \node at (\paperwidth/2,\paperheight-3.2cm) {\includegraphics[height=2.2cm]{_classimg/_Englab.PNG}};
+    \node at (\paperwidth/2,\paperheight-3.2cm) {\includegraphics[height=5cm]{documentation_template_latex/_classimg/_Englab.PNG}};
     % title
-    \node[tnsfontcolor,font=\Huge, scale=36/25, text width=0.5*\paperwidth, align = center] at (\paperwidth/2,0.65\paperheight) {\textbf{\documentTitle}}; % scaled to fontsize 36 from fontsize \Huge=25
+%    \node[tnsfontcolor,font=\Huge, scale=36/25, text width=0.5*\paperwidth, align=center] at (\paperwidth/2,0.65\paperheight) {\textbf{\documentTitle}}; % scaled to fontsize 36 from fontsize \Huge=25
+    \node[
+    tnsfontcolor,
+    font=\Huge,
+    scale=36/25,
+    text width=0.6*\paperwidth,
+    align=center
+    ] at (\paperwidth/2,0.65\paperheight)
+    {\textbf{Détection des panneaux de limitation de vitesse par vision - État des travaux}};
+    
     % identification projet
     \node[black!50] (proj) at (\paperwidth/2,0.5*\paperheight) {\LARGE Identification du projet};
     \node[below = 0.25cm of proj] {\begin{tabular}{|P{3.5cm}|P{3.5cm}|}
@@ -106,7 +118,7 @@ classificationLevel = Public,
     \hline
     \end{tabular}};
     % classification level
-    \node[black!50] (classif) at (\paperwidth/2,0.375*\paperheight) {\LARGE Niveau de classification : \classificationLevel \hspace{0.2cm} \raisebox{-.1cm}{\includegraphics[height=0.75cm]{_classimg/_classification_\classificationLevel.PNG}}};
+    \node[black!50] (classif) at (\paperwidth/2,0.375*\paperheight) {\LARGE Niveau de classification : \classificationLevel \hspace{0.2cm} \raisebox{-.1cm}{\includegraphics[height=0.75cm]{documentation_template_latex/_classimg/_classification_\classificationLevel.PNG}}};
     \node[text width=0.8*\paperwidth, below = 0.25cm of classif] {\textit{Pour plus de détails sur les niveaux de classification et sur les règles de gestion associées se référer à la procédure P2-PR-05.}};
     % versions
     \node (ver) at (\paperwidth/2,0.225*\paperheight) {\@author};
@@ -136,7 +148,7 @@ classificationLevel = Public,
   width=\paperwidth,
   mode=picture,
   contents={\putLL{\tikz{
-    \fill[shade,left color={rgb,255:red,59;green,86;blue,159},right color={rgb,255:red,86;green,152;blue,210}]
+    \fill[shade,left color={rgb,255:red,155;green,184;blue,235},right color={rgb,255:red,0;green,21;blue,74}]
       (0,0)--(0,\the\layerheight)--(0.8*\the\layerwidth,\the\layerheight) to[out=0,in=125] (0.82*\the\layerwidth, 0.9*\the\layerheight)--(0.9*\the\layerwidth, 0)--cycle; % (0,0)rectangle(\the\layerwidth,\the\layerheight
      \node[white] at (8,1.35) {\scriptsize \begin{tabular}{l}
      T\&S Technology \& Strategy Engineering, SAS au capital de 20 000 Euros\\
@@ -145,7 +157,7 @@ classificationLevel = Public,
      Tel : +33(0)3 90 00 79 20 / Fax : +33(0)3 88 36 65 15
      \end{tabular}};
      \node[white] at (10.5,2.2) {\scriptsize {\thepage} / \pageref{LastPage}};
-     \node[color = {rgb,255:red,31;green,73;blue,125}] at (19.7,1.3) {\scriptsize \textit{P2 - RM - 112 (v2.0)}};
+     \node[color = {rgb,255:red,0;green,21;blue,74}] at (19.7,1.3) {\scriptsize \textit{P2 - RM - 112 (v2.0)}};
   }}
 }
 ]{foot.background}
@@ -164,14 +176,14 @@ classificationLevel = Public,
   mode=picture,
   contents={\putLL{\tikz{
    \fill[white](0,0)--(\paperwidth, 0.1);
-   \node[font=\footnotesize, black!80] at (10.5,-1) {\begin{tabular}{ | M{4.25cm} | M{3.25cm} | M{1.75cm} | M{2cm} | M{4.75cm} | }
+   \node[font=\footnotesize, black!80] at (11.4,-1) {\begin{tabular}{ | M{3.25cm} | M{3.25cm} | M{1.75cm} | M{2cm} | M{3.75cm} | }
   \hline
   \textit{\textbf{Nom Document}} & \textit{\textbf{Projet}} & \textit{\textbf{Référence}} & \textit{\textbf{Version}} & \textit{\textbf{Niveau de classification}}\\
   \hline
-  \documentTitle & \projectName & \projectReference & \foo & \classificationLevel \quad \raisebox{-.2\height}{\includegraphics[height=0.5cm]{_classimg/_classification_\classificationLevel.PNG}}\\
+  \documentTitle & \projectName & \projectReference & \foo & \classificationLevel \quad \raisebox{-.2\height}{\includegraphics[height=0.5cm]{documentation_template_latex/_classimg/_classification_\classificationLevel.PNG}}\\
   \hline
 \end{tabular}};
-\node at (0.8,-1) {\includegraphics[width=0.75cm]{_classimg/_EngSAS.PNG}};
+\node at (2.0,-1) {\includegraphics[width=2cm]{documentation_template_latex/_classimg/_Tands.jpg}};
 }}
 }
 ]{header.background}
