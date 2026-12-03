@@ -1293,11 +1293,34 @@ Figure~\ref{fig:map_metrics} shows the overall GTSDB validation results. The mod
 
 Overall, the GTSDB results are better than those obtained with the initial MTSD checkpoint. However, the two experiments use different datasets and cannot be directly compared to measure improvement. The GTSDB experiment provides additional information about the choice of confidence threshold, differences in performance between classes and the detection of individual speed-limit classes.
 
-\section{Conclusion and proposed Experimental Plan}
+\section{Conclusion and Perspectives}
 
-Maybe use a dataset made on carla ? Maybe train again with another dataset or with another training parameters. It doesn't seem to work well on carla camera images for now, even if it works really well on realistic images.
+The experiments show that the available system does not yet provide reliable
+speed-limit recognition in the target road-scene environment. The initial
+MTSD checkpoint obtains low aggregate detection performance and a strongly
+unbalanced precision--recall trade-off, even when the confidence threshold
+is lowered. Although the separate GTSDB evaluation achieves higher mAP and
+offers useful results on the threshold operating point, it cannot be considered
+a controlled improvement of the MTSD solution because the datasets and
+configurations differ.
 
-Or test a second-stage classifier.
+The principal limitation remains the amount and representativeness of the
+available annotated data. Training on additional realistic images, or creating
+a dataset adapted to the visual characteristics of CARLA, could improve
+transfer to the camera images used in the project. Retraining should also be
+attempted with the revised taxonomy and optimised training parameters, while
+keeping fixed data splits, random seeds and evaluation settings. The resulting
+checkpoints should be compared with mAP, precision, recall and F1, and
+evaluated on an independent test set.
+
+A complementary direction is to test a two-stage approach. A detector could
+first localise traffic signs, while a dedicated classifier recognises cropped
+sign images and distinguishes individual speed values. This approach may
+benefit from cropped-sign datasets, but it would require managing
+localisation errors and avoiding data leakage between training and evaluation
+splits. In the next phase, the performance of direct detection and two-stage
+classification should therefore be assessed under the same CARLA conditions,
+with particular attention to small signs and rare speed values.
 
 \newpage
 
