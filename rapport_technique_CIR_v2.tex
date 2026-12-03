@@ -624,7 +624,65 @@ Unlike the point metrics, AP and mAP are calculated using predictions
 before applying the fixed confidence threshold. Consequently,
 changing the confidence threshold affects precision, recall and F1,
 but does not change the reported mAP values.
-\subsection{Initial checkpoint results}
+
+\subsection{Preparation of the MTSD Experiment}
+
+Following the earlier exploratory results, code changes were implemented
+in preparation for a follow-up MTSD training run. They address class
+normalisation, input resolution, checkpoint selection and evaluation
+configuration.
+
+\subsubsection{Class normalisation and grouping}
+
+The revised label-normalisation function retains numerical speed-limit
+values as separate classes while merging MTSD variants that represent the
+same value. For example, variants of the 30 km/h maximum-speed-limit label
+are mapped to one class. Labels such as LED maximum-speed-limit 60 are
+normalised to the numerical value 60.
+
+Signs that are not speed limits are grouped under \code{other-sign}. The
+training annotation scan identified 17 speed values: 5, 10, 15, 20, 25,
+30, 35, 40, 45, 50, 60, 70, 80, 90, 100, 110 and 120. The target model
+therefore has 18 classes, subject to these categories remaining represented
+after annotation filtering.
+
+This change aligns the taxonomy with the functional requirement and avoids
+separate output classes for sign variants that do not represent distinct
+speed values. It does not increase the available training data; rare speed
+values may therefore remain difficult to learn.
+
+\subsubsection{Input resolution}
+
+The image processor size was made configurable through an image-size
+parameter, with a new default of 800 by 800 pixels instead of 640 by
+640 pixels in the initial checkpoint. The change is intended to preserve
+more visual information for small signs. Any resulting gain has not yet
+been measured.
+
+Higher resolution is also expected to increase memory use and computation
+time; the batch size may consequently require reduction, depending on the
+available hardware.
+
+\subsubsection{Checkpoint selection}
+
+The initial training script selected the checkpoint associated with the
+lowest validation loss. The modified code calculates mAP@0.50:0.95 on
+validation predictions at each epoch and saves a checkpoint when this
+metric exceeds the previous best value. Validation loss remains logged,
+but no longer controls checkpoint selection.
+
+The Average Precision and mean Average Precision functions were moved into
+a shared module used by training and evaluation. This change is intended to
+ensure that checkpoint selection and final evaluation use the same metric
+implementation.
+
+\subsection{Checkpoint results}
+
+The initial checkpoint was evaluated on 5,320 MTSD validation images.
+The output comprised 55 classes, of which 53 had ground-truth boxes in the
+validation split. Table~\ref{tab:rtdetr-results} summarises the aggregate
+detection scores and the point metrics obtained at the confidence thresholds
+of 0.50 and 0.10.
 
 \begin{table}[H]
 	\centering
@@ -653,6 +711,27 @@ but does not change the reported mAP values.
 		\bottomrule
 	\end{tabular}
 \end{table}
+
+The aggregate mAP@0.50:0.95 is 0.1398. The mAP values at the 0.50 and 0.75
+IoU thresholds are also low, at 0.1834 and 0.1588 respectively. These results
+indicate limited overall detection performance, including at the less strict
+localisation requirement. They do not yet demonstrate reliable localisation
+and recognition on the MTSD validation split.
+
+Changing the confidence threshold has a pronounced effect on the point
+metrics. At 0.50, precision is 44.82\%, but recall is only 11.46\%: 173
+ground-truth objects are recovered, while 1,337 remain undetected.
+Reducing the threshold to 0.10 increases recall to 47.15\% because more
+candidate detections are retained. However, precision falls to 3.10\%, the
+F1 score decreases from 18.25\% to 5.82\%, and the number of false positives
+rises from 213 to 22,260. A threshold of 0.10 is therefore highly permissive
+for this checkpoint and does not provide a usable operating point.
+
+The aggregate scores do not establish reliable recognition of each individual
+speed-limit value. Among the 81 speed-limit boxes in the validation split,
+15 values are represented, with some categories supported by very few
+examples. Per-class metrics are consequently unstable and do not support
+firm conclusions for every speed value.
 
 %================================================
 % FIGURE 1: mAP METRICS
@@ -859,49 +938,34 @@ but does not change the reported mAP values.
 \end{figure}
 
 
-\subsection{Interpretation}
+\section{MTSD Limitations and Data Sources}
 
-Reducing the confidence threshold from 0.50 to 0.10 increases recall from
-11.46\% to 47.15\% because more candidate detections are retained. However,
-precision falls from 44.82\% to 3.10\%, and the number of false positives
-increases from 213 to 22,260. For this checkpoint, a threshold of 0.1 is
-therefore highly permissive and does not, by itself, provide a usable
-detection result.
+\subsection{Limitations of the MTSD annotations}
 
-The mAP@0.50:0.95 of 0.1398 indicates limited overall detection performance
-under the evaluation protocol, including across stricter localisation
-thresholds. The point recall of 11.46\% at a confidence threshold of 0.50
-shows that many annotated objects were not recovered at that operating
-point.
+The MTSD experiment shows that data availability is a major limitation,
+independently of the architecture and of the training configuration.
+Approximately 657 speed-limit boxes across 17 values are available in the
+training annotations, compared with 81 boxes across 15 values in the
+validation annotations. Several values are represented by only a few
+instances.
 
-Overall detector performance does not establish reliable recognition of
-each individual speed value. The 81 speed-limit boxes in the validation
-split cover 15 values, with some categories represented by very few
-examples. Per-class metrics are consequently unstable and do not support
-firm conclusions for every speed value.
+This imbalance restricts learning and makes class-level evaluation unstable.
+Increasing the number of epochs does not create independent examples and
+cannot compensate for the limited visual diversity of rare classes.
+Consequently, a low per-class score may reflect insufficient support as much
+as detection difficulty, while a high score may be based on too few examples
+to generalise. Independent validation and test sets are therefore required
+before a result can be considered reliable.
 
-\section{Dataset Limitations and Direction of Further Work}
+\subsection{Additional data sources}
 
-The MTSD analysis identifies data availability, in addition to architecture
-choice, as a principal limitation. The number of speed-limit annotations is
-small and strongly imbalanced: approximately 657 training boxes across
-17 values and 81 validation boxes across 15 values. Some speed values are
-represented by only a handful of instances.
-
-This limits both model training and interpretation of evaluation results.
-Increasing the number of epochs does not create new independent examples
-and cannot, by itself, resolve the lack of visual diversity. Further work
-requires complementary data sources, verification of their semantic
-suitability and independent validation and test sets.
-
-\subsection{Additional datasets to investigate}
-
-The following sources are potential candidates for further evaluation:
+The following sources may complement the current annotations or support
+additional recognition experiments:
 \begin{itemize}
-	\item \textbf{GTSDB}: suitable for scene-level detection, but its benchmark
-	labels are grouped into three broad categories. The original annotations
-	require examination to determine whether finer speed-value labels can be
-	recovered reliably;
+	\item \textbf{GTSDB}: evaluated separately for scene-level detection, but
+	its benchmark labels are grouped into three broad categories. The original
+	annotations require examination to determine whether finer speed-value
+	labels can be recovered reliably;
 	\item \textbf{TT100K}: includes speed-limit categories and road-scene
 	images. It may increase the number of relevant instances, subject to
 	mapping its Chinese traffic-sign conventions and label definitions to the
@@ -917,6 +981,37 @@ The following sources are potential candidates for further evaluation:
 	useful for training a second-stage classifier, provided annotation
 	provenance is retained and train/validation/test leakage is avoided.
 \end{itemize}
+
+These sources could complement MTSD only after their licences, annotation
+formats, class meanings, duplicates and split assignments have been reviewed.
+A second-stage classifier is another option, since cropped-image datasets
+are better aligned with recognition than full-scene detection. Neither
+approach would make the MTSD result directly transferable without an
+independent evaluation.
+
+As an initial check of the detector workflow on a separate scene-level
+dataset, the GTSDB experiment described below provides supplementary
+evidence. It demonstrates the behaviour of the detection pipeline when
+individual speed-value classes are available, but it does not measure the
+effect of the MTSD changes or resolve the limitations identified above.
+
+\section{Subsequent GTSDB Experiment: Validation Results}
+
+Following implementation of the MTSD preparation changes, the detector
+approach was evaluated separately on GTSDB. This run uses a different
+dataset and is not a controlled repetition or a before-and-after test of the
+MTSD experiment. In particular, the revised MTSD checkpoint was not trained,
+and the GTSDB run does not establish that changes in taxonomy or input
+resolution improve MTSD performance.
+
+The GTSDB and MTSD splits also differ in image composition, annotation
+taxonomy, class support and difficulty. Training and evaluation settings
+have not been established as identical. The GTSDB results are therefore
+interpreted as an auxiliary validation of the pipeline, not as comparative
+evidence for the MTSD checkpoint.
+
+Table~\ref{tab:gtsdb-class-performance} summarises validation-set support
+and class-level Average Precision with the number of annotated signs in the GTSDB validation split.
 
 \begin{table}[H]
 	\centering
@@ -938,101 +1033,22 @@ The following sources are potential candidates for further evaluation:
 	\end{tabular}
 \end{table}
 
-\section{Technical Changes Prepared for the Next Experiment}
-
-The following code changes prepare a further experiment. They do not
-constitute performance results; their effects remain to be measured through
-retraining and evaluation.
-
-\subsection{Class normalisation and grouping}
-
-The revised label-normalisation function retains numerical speed-limit
-values as separate classes while merging MTSD variants that represent the
-same value. For example, variants of the 30 km/h maximum-speed-limit label
-are mapped to one class. Labels such as LED maximum-speed-limit 60 are
-normalised to the numerical value 60.
-
-Signs that are not speed limits are grouped under \code{other-sign}. The
-training annotation scan identified 17 speed values: 5, 10, 15, 20, 25,
-30, 35, 40, 45, 50, 60, 70, 80, 90, 100, 110 and 120. The target model
-therefore has 18 classes, subject to these categories remaining represented
-after annotation filtering.
-
-This change aligns the taxonomy with the functional requirement and avoids
-separate output classes for sign variants that do not represent distinct
-speed values. It does not increase the available training data; rare speed
-values may therefore remain difficult to learn.
-
-\subsection{Input resolution}
-
-The image processor size was made configurable through an image-size
-parameter, with a new default of 800 by 800 pixels instead of 640 by
-640 pixels in the initial checkpoint. The change is intended to preserve more visual information for small signs.
-Any resulting gain has not yet been measured.
-
-Higher resolution is also expected to increase memory use and computation
-time; the batch size may consequently require reduction, depending on the
-available hardware.
-
-\subsection{Checkpoint selection}
-
-The initial training script selected the checkpoint associated with the
-lowest validation loss. The modified code calculates mAP@0.50:0.95 on
-validation predictions at each epoch and saves a checkpoint when this
-metric exceeds the previous best value. Validation loss remains logged,
-but no longer controls checkpoint selection.
-
-The Average Precision and mean Average Precision functions were moved into
-a shared module used by training and evaluation. This change is intended to
-ensure that checkpoint selection and final evaluation use the same metric
-implementation.
-
-\subsection{Evaluation threshold and output separation}
-
-The default confidence threshold used for point precision/recall in the
-evaluator was changed to 0.1 to match the threshold configured for
-inference. This change does not modify mAP.
-
-The revised checkpoint is configured for storage separately from the
-initial checkpoint, preserving the initial experiment for comparison.
-Evaluation and inference defaults were aligned with the revised output
-location.
-
-\section{Checks Performed and Current Status}
-
-After the code changes:
-\begin{itemize}
-	\item four targeted unit tests covering class normalisation and mAP
-	calculation passed;
-	\item syntax compilation of the modified Python scripts passed;
-	\item the number of speed-limit classes was checked by scanning the
-	training annotations.
-\end{itemize}
-
-The revised training run and evaluation of the new checkpoint remain
-incomplete. PyTorch and Transformers were not installed in the environment
-used for these checks; consequently, an RT-DETR forward pass and memory use
-at 800-pixel resolution could not be assessed. The initial model and its
-metrics are the only results available for the revised MTSD experiment.
-A separate GTSDB experiment is described in the following section.
-
-\section{GTSDB Experiment: Validation Results}
-
-The detector approach used in the Mapillary Traffic Sign Dataset (MTSD)
-experiment was also evaluated using GTSDB. On this run's validation images,
-the overall mAP@0.50:0.95 is 0.7373, compared with 0.1398 for the initial
-MTSD experiment. Precision, recall and F1 vary with the selected confidence
-threshold.
-
-These results do not establish that GTSDB is a better dataset or that the
-detector generalises better. Image composition, annotation taxonomy, class
-support, split difficulty, training settings and evaluation conditions may
-differ between the experiments. The results are therefore presented as a
-separate evaluation, not as a controlled comparison of the datasets.
-
 %================================================
 % FIGURE 1: PERFORMANCE BY CLASS
 %================================================
+
+For each class, the AP@0.50 value measures detection quality with an
+Intersection over Union (IoU) requirement of at least 0.50. The
+AP@0.50:0.95 value measures the same detections over ten increasingly
+demanding IoU thresholds, ranging from 0.50 to 0.95 in steps of 0.05.
+Because it also incorporates stricter localisation requirements,
+AP@0.50:0.95 is lower than AP@0.50 for every class in the table.
+
+At AP@0.50:0.95, speed 100 obtains the highest displayed score, equal to
+0.9252. Speed 60 obtains the lowest score, equal to 0.3936. Speed 120 also
+shows comparatively weak localisation and recognition performance, with an
+AP@0.50:0.95 of 0.6102. These values show that performance varies
+substantially across the classes in the GTSDB validation split.
 
 \begin{figure}[H]
 	\centering
@@ -1047,14 +1063,14 @@ separate evaluation, not as a controlled comparison of the datasets.
 			ylabel={Average Precision (AP)},
 			xlabel={Road sign classes},
 			symbolic x coords={
-				Other,
-				Speed 100,
-				Speed 120,
 				Speed 30,
 				Speed 50,
 				Speed 60,
 				Speed 70,
-				Speed 80
+				Speed 80,
+				Speed 100,
+				Speed 120,
+				Other
 			},
 			xtick=data,
 			x tick label style={
@@ -1115,15 +1131,12 @@ separate evaluation, not as a controlled comparison of the datasets.
 	\label{fig:class_performance}
 \end{figure}
 
-Table~\ref{tab:gtsdb-class-performance} shows variation in validation
-performance across speed-limit classes. At the stricter AP@0.50:0.95 metric,
-speed 100 has the highest displayed score (0.9252), while speed 60 has the
-lowest (0.3936); speed 120 also scores lower (0.6102) than most of the
-other displayed speed classes. AP@0.50 is higher than AP@0.50:0.95 for
-every displayed class, as expected because AP@0.50:0.95 averages
-performance over more demanding IoU thresholds. The validation-ground-truth column gives the number of annotated signs in
-each class. The speed 100 AP is based on only four examples and therefore
-has limited statistical support.
+These class results should not be ranked without considering support.
+Only four ground-truth examples contribute to speed 100, whereas speed 60
+has nine and speed 70 has 37. A small validation set can therefore produce
+a favourable or unfavourable class score that is not stable. This reinforces
+the need to report both AP and ground-truth support when interpreting
+speed-limit recognition.
 
 %================================================
 % DATA FOR CONFIDENCE THRESHOLDS
@@ -1217,13 +1230,14 @@ has limited statistical support.
 	\label{fig:threshold_comparison}
 \end{figure}
 
-Figure~\ref{fig:threshold_comparison} shows the effect of the confidence
-threshold on the validation predictions. At 0.10, recall is 0.9945 and
+Figure~\ref{fig:threshold_comparison} shows how the GTSDB operating point
+changes with confidence threshold. At 0.10, recall reaches 0.9945 and
 precision is 0.3130: nearly all labelled objects are recovered, but many
-false detections are also retained. As the threshold increases, precision
-rises while recall falls. Among the evaluated thresholds, the highest F1
-score is 0.8559 at 0.70. Selection of an operating threshold depends on the
-relative costs of missed signs and false detections in the CARLA use case.
+false detections are retained. As the threshold increases, precision rises
+while recall falls. Among the evaluated thresholds, F1 is highest at 0.70
+(0.8559). This threshold provides the best measured balance, although the
+final operating threshold should also account for the relative cost of missed
+signs and false detections in the CARLA use case.
 
 %================================================
 % FIGURE 3: GLOBAL MAP METRICS
@@ -1275,53 +1289,15 @@ relative costs of missed signs and false detections in the CARLA use case.
 	\label{fig:map_metrics}
 \end{figure}
 
-Figure~\ref{fig:map_metrics} summarises the aggregate validation
-performance: mAP@0.50 is 0.8253, mAP@0.75 is 0.8200 and mAP@0.50:0.95 is
-0.7373. The scores remain relatively close as the IoU requirement becomes
-stricter, indicating that the aggregate result is not limited to the
-loosest localisation threshold on this validation split. This summary does
-not show how performance is distributed across classes; the per-class
-results above and the validation support for each class remain important
-for interpreting it.
+Figure~\ref{fig:map_metrics} shows the overall GTSDB validation results. The model achieves an mAP@0.50 of 0.8253, an mAP@0.75 of 0.8200 and an mAP@0.50:0.95 of 0.7373. The scores remain relatively high even when stricter IoU thresholds are used, meaning that the model can generally locate traffic signs accurately. However, these overall scores do not show how well the model performs on each individual class, as some classes have more examples than others.
 
-Among the speed-limit classes shown in Table~\ref{tab:gtsdb-class-performance},
-speed 60 has the lowest AP@0.50:0.95 (0.3936), while speed 100 has the
-highest (0.9252). Speed 20 is not represented in the reported results.
-Class scores should be interpreted alongside validation support: the table
-shows four ground-truth examples for speed 100 and nine for speed 60.
+Overall, the GTSDB results are better than those obtained with the initial MTSD checkpoint. However, the two experiments use different datasets and cannot be directly compared to measure improvement. The GTSDB experiment provides additional information about the choice of confidence threshold, differences in performance between classes and the detection of individual speed-limit classes.
 
-\section{Proposed Experimental Plan}
+\section{Conclusion and proposed Experimental Plan}
 
-To isolate the effect of each change, comparisons should use the same data
-split, random seed and optimisation settings across at least the following
-configurations:
-\begin{enumerate}
-	\item \textbf{Existing reference:} initial taxonomy and 640-pixel input;
-	\item \textbf{Experiment A:} target speed-limit taxonomy and 640-pixel input,
-	to isolate the effect of class grouping;
-	\item \textbf{Experiment B:} target taxonomy and 800-pixel input, to measure
-	the additional effect of input resolution.
-\end{enumerate}
+Maybe use a dataset made on carla ? Maybe train again with another dataset or with another training parameters. It doesn't seem to work well on carla camera images for now, even if it works really well on realistic images.
 
-Each run should be documented with its command, software versions, hardware
-configuration, per-epoch training log, selected checkpoint,
-image-processor configuration and evaluation report. The comparison should
-include mAP@0.50:0.95, mAP@0.50, precision, recall and F1 at the intended
-operating threshold, as well as Average Precision and ground-truth support
-for each speed value.
-
-An independent test set is required for final evaluation and parameter
-selection should be confined to the training and validation data. When
-datasets are combined, images from the same sequence, journey or scene
-should be assigned to a single split to minimise data leakage.
-
-\subsection{Planned training configuration}
-
-The revised training and evaluation scripts require a Python environment
-with the relevant deep-learning dependencies. The planned configuration is
-10 epochs, batch size 2 and an input resolution of 800 pixels. The executed
-commands, final parameter values, hardware, library versions and execution
-times remain to be documented when the run is completed.
+Or test a second-stage classifier.
 
 \newpage
 
