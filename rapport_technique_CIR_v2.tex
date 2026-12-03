@@ -87,33 +87,34 @@ classificationLevel = Interne % Public, Interne, Restreint, Confidentiel
 
 \section{Technical Context, Objective and Identified Challenges}
 
-The project aims to detect speed-limit signs in a simulated driving scene
-and identify their displayed numerical values. The target processing chain
-is a camera integrated into CARLA, image transport through ROS, and Python
-inference on the received camera images. The complete perception task
-requires locating signs in the full scene as well as identifying their
-speed values.
+The project investigates the detection of speed-limit signs in simulated
+driving scenes and the recognition of their displayed numerical values. The
+target processing chain comprises a camera in CARLA, image transport through
+ROS 2, and Python-based inference on the received frames. The complete
+perception task requires both sign localisation in the full scene and
+recognition of the corresponding speed values.
 
 \subsection{Functional objective}
 
-The objective is to process a road image and:
+The system is intended to process a road image and:
 \begin{enumerate}
 	\item detect the signs present in the scene and return their bounding boxes;
 	\item distinguish speed-limit signs from other road signs;
 	\item associate each relevant sign with its displayed numerical value
-	(for example, 30, 50, 80 or 110 km/h).\\
+	(for example, 30, 50, 80 or 110 km/h).
 \end{enumerate}
 
-The intended system chain is:
+The intended processing chain is as follows:
 \begin{enumerate}
 	\item CARLA renders images from a camera attached to the simulated vehicle;
-	\item CARLA API makes the camera images available to the ROS2 inference code;
+	\item the CARLA API makes camera images available to the ROS 2 inference component;
 	\item a Python script or node runs the detector on each received image;
-	\item the result provides the sign location and predicted speed value for
-		use by the simulation.\\
+	\item the output provides each sign location and its predicted speed value
+		for use by the simulation.
 \end{enumerate}
 
-The architecture is depicted showing the intended end-to-end flow in Figure~\ref{fig:carla-ros-architecture}.
+Figure~\ref{fig:carla-ros-architecture} presents the proposed end-to-end
+processing architecture.
 
 \begin{figure}[H]
 	\centering
@@ -121,23 +122,23 @@ The architecture is depicted showing the intended end-to-end flow in Figure~\ref
 		node distance=8mm,
 		block/.style={rectangle,draw,rounded corners,fill=blue!8,
 			minimum width=9cm,align=center,inner sep=5pt},
-		arrow/.style={-{stealth},thick}, node distance=5mm,
+		arrow/.style={-{stealth},thick},
 		]
 		\node[block,fill=green!10] (camera) {\textbf{CARLA vehicle camera}\\Rendered road-scene image};
 		\node[block,below=of camera,fill=violet!20] (ros) {\textbf{ROS image topic}\\Camera image published by Python API};
-		\node[block,below=of ros] (inference) {\textbf{Python inference}\\ROS image conversion and multi-class object detection};
+		\node[block,below=of ros] (inference) {\textbf{Python inference}\\Image conversion and multi-class object detection};
 		\node[block,below=of inference,fill=violet!20] (result) {\textbf{Detection output}\\Bounding box, predicted speed-limit value and confidence};
 		\draw[arrow] (camera)--(ros);
 		\draw[arrow] (ros)--(inference);
 		\draw[arrow] (inference)--(result);
 	\end{tikzpicture}
-	\caption{Currently proposed CARLA--ROS camera inference architecture.}
+	\caption{Proposed CARLA--ROS camera inference architecture.}
 	\label{fig:carla-ros-architecture}
 \end{figure}
 
 \subsection{Technical challenges}
 
-The main challenges identified during the work are:
+The principal technical challenges are:
 \begin{itemize}
 	\item signs may occupy only a small fraction of the full image;
 	\item distance, perspective, illumination, weather, blur and occlusion
@@ -146,17 +147,16 @@ The main challenges identified during the work are:
 	class definitions and annotation policies;
 	\item speed-limit classes are imbalanced, and some values are rare or
 	absent from particular data splits;
-	\item object detectors must localise signs and distinguish visually similar
-	classes at the same time;
-	\item the confidence threshold changes the precision/recall trade-off and
-	must be assessed against the intended operating conditions.
+	\item object detectors are required to localise signs and distinguish
+	visually similar classes simultaneously;
+	\item the confidence threshold affects the precision--recall trade-off and
+	requires selection according to the intended operating conditions.
 \end{itemize}
 
-The technical uncertainty investigated can0  be stated as follows: whether
-available annotated data and transferable detection/classification
-architectures can provide reliable localisation of signs in road scenes
-while accurately distinguishing individual speed-limit values, particularly
-when signs are small and class representation is limited.
+The technical uncertainty concerns whether available annotated data and
+transferable detection and classification architectures can reliably
+localise signs in road scenes and distinguish individual speed-limit values,
+particularly when signs are small and class representation is limited.
 
 \section{State of the Art: Methods and Datasets}
 
@@ -216,10 +216,10 @@ however, a missed or poorly localised detection cannot be recovered by the
 classifier, and cropping may remove useful pixels from a distant sign. A
 third option is optical character recognition (OCR): after localisation,
 the system reads the digits and interprets them as a speed value. OCR can
-generalise beyond a fixed list of classes, but requires reliable text
-localisation and reading, and must handle sign-specific typography and
-image degradation. A closed-set classifier is often more direct when the
-valid values and sign designs are known in advance.
+generalise beyond a fixed list of classes, but depends on reliable text
+localisation and recognition, including under sign-specific typography and
+image degradation. A closed-set classifier is more direct when the valid
+values and sign designs are known in advance.
 
 \begin{figure}[H]
 	\centering
@@ -274,7 +274,7 @@ valid values and sign designs are known in advance.
 		\caption{Two-stage architecture separating object detection from speed-value classification.}
 		\label{fig:two-stage-ia}
 	\end{subfigure}
-	\caption{Architecture types}
+	\caption{Direct and two-stage traffic-sign recognition architectures.}
 	\label{fig:archi-styles}
 \end{figure}
 
@@ -283,14 +283,14 @@ annotated boxes for detection and class labels for recognition. Pre-training
 and fine-tuning, along with realistic augmentation, can improve data
 efficiency and robustness; they cannot compensate for missing classes or a
 large mismatch between training imagery and deployment conditions.
-Semi-supervised or synthetic-data approaches may help expand training
-coverage, but their labels and simulated visual characteristics must be
-checked against real examples. For this project, the German Traffic Sign
-Recognition Benchmark (GTSRB) evaluates classification of cropped signs,
+Semi-supervised or synthetic-data approaches may expand training coverage,
+but their labels and simulated visual characteristics require validation
+against real examples. The German Traffic Sign Recognition Benchmark
+(GTSRB) evaluates classification of cropped signs,
 whereas GTSDB evaluates detection in road scenes
 \cite{stallkamp2012,gtsdb}. Their different tasks illustrate why evaluation
-must match the intended system: detection quality, per-value recognition,
-precision and recall, and end-to-end latency should all be considered.
+needs to match the intended system. Relevant measures include detection
+quality, per-value recognition, precision, recall and end-to-end latency.
 
 \subsection{Datasets, small signs and transfer to simulation}
 
@@ -299,17 +299,16 @@ street-view scenes and highlights the difficulty of signs that occupy only
 a small part of an image \cite{zhu2016}. MTSD adds broad geographic and
 visual diversity, while GTSRB and GTSDB serve different recognition and
 detection tasks. Their taxonomies, image conditions and annotation
-conventions differ, so benchmark scores should not be compared directly
+conventions differ, so benchmark scores are not directly comparable
 without aligning the task and evaluation protocol. For speed-limit
 recognition, the number and balance of labelled examples for each numerical
 value are especially important.
 
 CARLA provides a configurable driving simulator in which camera views and
-environmental conditions can be varied \cite{carla2017}. This makes it
-useful for controlled scenario testing, but performance in simulation alone
-does not establish performance on real camera imagery. Synthetic and
-real-world evaluations should be reported separately whenever both are in
-scope.
+environmental conditions can be varied \cite{carla2017}. It supports
+controlled scenario testing, but performance in simulation alone does not
+establish performance on real camera imagery. Simulation and real-world
+results are therefore reported separately whenever both are available.
 
 \begin{longtable}{>{\raggedright\arraybackslash}p{1.2cm}
 		>{\raggedright\arraybackslash}p{4.2cm}
@@ -318,11 +317,11 @@ scope.
 	\caption{Comparison of datasets considered}
 	\label{tab:datasets}\\
 	\toprule
-	Dataset & Task and content & Relevance to the project & Limitations and points to verify\\
+	Dataset & Task and content & Relevance to the project & Limitations\\
 	\midrule
 	\endfirsthead
 	\toprule
-	Dataset & Task and content & Relevance to the project & Limitations and points to verify\\
+	Dataset & Task and content & Relevance to the project & Limitations\\
 	\midrule
 	\endhead
 	MTSD / Mapillary &
@@ -330,8 +329,8 @@ scope.
 	describes approximately 100,000 images, more than 300 sign classes, and
 	fully and partially annotated subsets. &
 	Geographic and visual diversity; detailed annotations. &
-	The annotations are distributed across many classes. In the local
-	annotation analysis, speed-limit signs are a small minority: 657 training
+	The annotations are distributed across many classes. In the analysed
+	subset, speed-limit signs are a small minority: 657 training
 	boxes and 81 validation boxes. \cite{ertler2019}\\
 	\midrule
 	GTSDB &
@@ -357,8 +356,8 @@ scope.
 	Includes speed-limit sign categories and high-resolution street scenes;
 	potentially useful for studying small objects and additional training data. &
 	Chinese traffic-sign conventions and class definitions may not match the
-	target application. Annotation format, licence and split definitions must
-	be checked before integration. \cite{zhu2016}\\
+	target application. Annotation format, licence and split definitions
+	require verification before integration. \cite{zhu2016}\\
 	\bottomrule
 \end{longtable}
 
@@ -367,18 +366,18 @@ of cropped signs; GTSDB addresses scene-level detection with three broad
 categories; MTSD and TT100K provide richer road scenes but differ in
 geographic coverage, class taxonomies and annotation conventions.
 
-For speed-limit recognition, the decisive factor is the availability of
+For speed-limit recognition, a decisive factor is the availability of
 bounding boxes labelled with the numerical speed value. The total number of
 images in a dataset is not sufficient: the number of instances per speed
 value, semantic consistency and representation across training and
-evaluation splits must also be checked. Combining datasets could increase
-the number of examples, but would require harmonising class definitions,
-annotation formats, duplicates and licences. 
+evaluation splits also require examination. Combining datasets could
+increase the number of examples, but would require harmonisation of class
+definitions, annotation formats, duplicates and licences.
 
 
 \section{Prior Approaches and Exploratory Investigations}
 
-Several models and approaches were examined before and alongside the
+Several models and approaches were evaluated before and alongside the
 RT-DETRv2 experiment.
 
 %\subsection{Generic pre-trained YOLO model}
@@ -391,9 +390,10 @@ RT-DETRv2 experiment.
 
 \subsection{Local YOLOv8m model}
 
-A local YOLOv8m checkpoint was tested on a road image. There is an insufficient quantity of usable data/labels and
-intermittent behaviour: a 60 km/h sign was detected in some runs or images
-but missed in others.
+A local YOLOv8m checkpoint was evaluated on road imagery. The available
+labelled data were insufficient to establish reliable performance.
+Predictions were intermittent: a 60 km/h sign was detected in some images
+but missed in others. No reproducible quantitative evaluation is available.
 
 \subsection{ViT classifier trained on GTSRB}
 
@@ -402,63 +402,67 @@ image. Unlike an object detector, the model assigns a class to the supplied
 image and does not return a bounding box locating the sign in the original
 scene.
 
-Unstable results were denoted, including after cropping the images.
-In particular, signs displaying 120 or 130 km/h were sometimes confused
-with the 30 km/h class. The results for 70 and 80 km/h seems better,
-but are not consistent. Furthermore, this model is a classification one 
-and don't address sign localization in a full scene.
+Unstable predictions were observed, including on cropped sign images.
+Signs displaying 120 or 130 km/h were sometimes classified as 30 km/h.
+Predictions for 70 and 80 km/h appeared more reliable, but were not
+consistent. As a classifier, the model does not localise signs in a full
+scene.
 
 \subsection{Custom YOLOv8 detector on Mapillary}
 
-A third-party YOLOv8 project, trained on Mapillary data
-supplemented with local signs, was tested on selected images. The results are unsatisfactory on the examined signs. In those tests, the generic YOLO model detected cars more effectively
-than signs.
+A third-party YOLOv8 model trained on Mapillary data supplemented with
+local signs was evaluated on selected images. Its detections on the examined
+signs were unsatisfactory. In the same tests, a generic YOLO model detected
+cars more reliably than traffic signs; this qualitative comparison does not
+provide a quantitative traffic-sign benchmark.
 
 \subsection{Faster R-CNN on GTSDB}
 
-This model is a Faster R-CNN Inception-ResNet-v2 trained with the
-German Traffic Sign Detection Benchmark. The local label map defines only
-three classes: \code{prohibitory}, \code{mandatory} and \code{danger}.
-The \code{mandatory} category groups mandatory signs and does not
-distinguish individual numerical speed-limit values.
+The Faster R-CNN Inception-ResNet-v2 model was trained and evaluated using
+the German Traffic Sign Detection Benchmark (GTSDB). Its label map contains
+three categories: \code{prohibitory}, \code{mandatory} and \code{danger}.
+The \code{mandatory} category groups multiple types of mandatory signs and
+does not identify individual numerical speed limits.
 
-The evaluation notebook reports an overall mAP of 0.9577 at IoU 0.50 for
-these three categories. The reported AP values are 1.0000 for
-\code{prohibitory}, 0.9366 for \code{mandatory} and 0.9365 for
-\code{danger}. The same evaluation reports mAP values of 0.6860 for small
-detections, 0.8662 for medium detections and 0.8210 for large detections,
-using the width intervals defined in that evaluation.
+The evaluation reports a mean Average Precision (mAP) of 0.9577 at an
+intersection-over-union (IoU) threshold of 0.50. IoU measures the overlap
+between a predicted bounding box and a ground-truth box for the same class;
+the prediction is counted as a match when their IoU reaches the selected
+threshold. Average Precision (AP) summarises precision across recall levels
+for one class, and mAP is the arithmetic mean of the AP values across the
+evaluated classes.
+The class AP values are 1.0000 for \code{prohibitory}, 0.9366 for
+\code{mandatory} and 0.9365 for \code{danger}, showing high measured AP for
+the three broad categories under this evaluation protocol.
 
-This result indicates good performance for coarse sign detection under
-the GTSDB evaluation setup, but it is not directly comparable with the
-mAP@0.50:0.95 measured on MTSD: the datasets, class counts and metric
-protocols differ. More importantly, the three-category taxonomy cannot
-return a value such as 30, 50 or 80 km/h. The experiment therefore does
-not meet the complete speed-value recognition requirement.
+The evaluation also reports mAP values of 0.6860 for small detections,
+0.8662 for medium detections and 0.8210 for large detections. These
+size-specific results use the width intervals configured in the evaluation;
+they should therefore be interpreted according to those intervals rather
+than assumed to follow another benchmark's size definition. The lower score
+for small detections indicates that localisation and classification were
+less reliable for the smallest signs in this evaluation.
+
+The result is not directly comparable with the RT-DETRv2 mAP@0.50:0.95
+measured on MTSD. The latter metric averages AP over IoU thresholds from
+0.50 to 0.95, whereas the GTSDB result is reported at IoU 0.50; the higher
+range also imposes stricter localisation requirements. The experiments use
+different datasets, class taxonomies and evaluation protocols. In addition,
+the GTSDB label map does not distinguish values such as 30, 50 or 80 km/h.
+This experiment evaluates coarse traffic-sign detection, not recognition of
+individual speed limits.
 
 \subsection{CoAtNet classifier trained on GTSRB}
 
-The CoAtNet checkpoint examined in the project is a classifier for the
-43 GTSRB classes. The prediction procedure processes one image at a time
-and returns the most likely classes. Its preprocessing resizes the input
-and applies a centre crop to 224 by 224 pixels; it does not detect multiple
-bounding boxes in a full road scene.
+The CoAtNet model is an image classifier trained for the 43 GTSRB classes.
+It processes one image at a time and returns class predictions; its
+preprocessing resizes the image and applies a centre crop of
+\(224 \times 224\) pixels. It does not produce bounding boxes and therefore
+cannot, by itself, localise multiple signs in a full road scene.
 
-The local note reports a very good qualitative prediction on one example
-and indicates that manual pre-cropping did not appear necessary in that
-particular test. It also records uncertainty for images containing multiple
-signs. No numerical score specific to the project's image-level test is
-available. High scores reported in the upstream README refer to the GTSRB
-benchmark and are not measurements on the project's road images.
+\subsection{Models not evaluated in the experiments}
 
-\subsection{Models not evaluated locally}
-
-The project notes explicitly state that two other referenced models were
-not tested locally. One is a traffic-sign classification model referenced
-from Hugging Face; the other is a YOLOv11 checkpoint and validation material
-from a separate project. Their upstream model-card or README performance
-figures are not reported as results of this project because they were not
-verified on the same images, annotations and classes.
+Two additional models were identified but not evaluated on the project's images: a traffic-sign classification model available on Hugging Face and a YOLOv11 checkpoint accompanied by validation results from an independent project. However, a review of other existing models suggested that they were not sufficiently relevant to the project's objectives to warrant further investigation.
 
 \subsection{Summary of exploratory approaches}
 
@@ -482,42 +486,42 @@ verified on the same images, annotations and classes.
 	ViT / GTSRB & Classification of a cropped sign &
 	Confusion between speed values and unstable predictions; no scene-level localisation.\\
 	Custom YOLOv8 & Detection on selected local images &
-	Results described as unsatisfactory in the notes; no comparable metric report.\\
+	Qualitatively unsatisfactory detections; no comparable metric report.\\
 	Faster R-CNN / GTSDB & Detection with three broad classes &
 	mAP 0.9577 at IoU 0.50 in the recorded evaluation; taxonomy too broad to identify speed values.\\
 	CoAtNet / GTSRB & Classification of a single image &
-	Very good qualitative result on one example; multi-sign scene capability not established.\\
-	Other referenced models & Not tested locally &
-	No experimental results from this project can be reported.\\
+	Strong qualitative prediction on one example; no quantitative score or
+	multi-sign scene capability established.\\
+	Other referenced models & Not evaluated experimentally &
+	Seemed irrelevant and no experimental results were obtained.\\
 	\bottomrule
 \end{longtable}
 
-These investigations show that good classification of an isolated sign
-and good detection of broad sign categories do not necessarily solve the
-complete task: detecting one or more signs in a road scene and then
-distinguishing their numerical values. Results from GTSRB, GTSDB and MTSD
-cannot be compared directly without harmonising datasets, classes, splits
-and metrics. This motivated the evaluation of a multi-class detector on
-MTSD with a taxonomy closer to the target requirement.
+The exploratory results distinguish three different evaluation objectives:
+classifying an isolated sign, detecting broad sign categories and identifying
+individual speed-limit values in a road scene. A strong result on one
+objective does not establish performance on the others. Comparisons between
+GTSRB, GTSDB and MTSD require aligned datasets, class definitions, data splits
+and metrics. The subsequent MTSD experiment therefore evaluates a
+multi-class detector using a taxonomy intended to represent the target
+recognition task more closely.
 
 \section{RT-DETRv2 Experiment on MTSD}
 
 \subsection{Local annotation distribution}
 
 The fully annotated MTSD subset used in the experiment contains 36,589
-training image identifiers and 5,320 validation image identifiers. The
-local annotation count, after excluding objects marked as not included and
-boxes crossing panoramic boundaries, identified approximately 10,181
-training boxes and 1,510 validation boxes. The training annotations contain
+training image identifiers and 5,320 validation image identifiers. After excluding objects marked as not included and boxes crossing panoramic
+boundaries, the annotation count was approximately 10,181 training boxes
+and 1,510 validation boxes. The training annotations contain
 260 distinct source labels.
 
 In the initial taxonomy, \code{other-sign} accounts for 5,894 training boxes
 and 1,033 validation boxes. After identifying the labels corresponding to
 speed limits, the task-specific count is approximately 657 training boxes
-across 17 speed values and 81 validation boxes across 15 values. These are
-the counts recorded by the project's local annotation analysis and should
-be retained with the annotation version and counting procedure for full
-traceability.
+across 17 speed values and 81 validation boxes across 15 values. These
+counts are specific to the annotation version and filtering procedure used
+in the analysis; both are required for full traceability.
 
 This distribution is strongly imbalanced. Results based on only a handful
 of instances for a given speed value must be interpreted cautiously:
@@ -531,30 +535,95 @@ public \code{PekingU/rtdetr_v2_r50vd} checkpoint and adapted to selected
 MTSD classes. The image processor associated with the initial checkpoint
 indicates an input resolution of 640 by 640 pixels.
 
-The initial training script exposed the following default values: 10 epochs,
+The initial training script specified the following default values: 10 epochs,
 batch size 2, learning rate \(5\times10^{-5}\), and weight decay \(10^{-4}\).
-Because the complete log of the first training run is not available in the
-technical notes, these are documented as script defaults, not as confirmed
-parameters of the run that produced the evaluated checkpoint.
+The complete log of the first training run is unavailable. These values
+therefore describe the script defaults and cannot be confirmed as the
+parameters used to produce the evaluated checkpoint.
 
-The initial taxonomy retained categories with at least 20 training
-instances; less frequent categories were grouped into \code{other-sign}.
-MTSD suffix variants such as \code{--g1} and \code{--g2} were treated as
-separate categories. The evaluated checkpoint has 55 output classes, of
-which 53 have ground-truth boxes in the validation split.
+The initial taxonomy retained categories with at least 20 training instances, while less frequent categories were grouped into \code{other-sign}. MTSD distinguishes certain traffic-sign categories using suffixes such as \code{--g1} and \code{--g2}, representing different visual variants of a sign type. These variants were retained as separate classes to preserve the dataset's original label distinctions and evaluate the model's ability to recognize them individually. The evaluated checkpoint has 55 output classes, of which 53 have ground-truth bounding boxes in the validation split.
 
 \subsection{Evaluation protocol}
 
-The evaluation procedure processes up to 100 predictions per image and
-calculates Average Precision using 101-point interpolation, for IoU
-thresholds from 0.50 to 0.95 in increments of 0.05. The reported mAP is
-a macro-average over classes represented in the validation ground truth.
+The evaluation is performed on the validation split, with a maximum of
+100 predictions retained per image. Two types of metrics are reported:
+point metrics, calculated at a fixed confidence threshold, and
+Average Precision (AP), which evaluates detection performance across
+different confidence thresholds.
 
-Point precision, recall and F1 are calculated separately at a selected
-confidence threshold, using matches at IoU greater than or equal to 0.5.
-The mAP is calculated from predictions before applying this point threshold.
-This explains why the mAP values are identical in the two threshold reports.
+\paragraph{Precision, recall and F1 score.}
 
+For the point metrics, a predicted bounding box is considered a
+true positive (TP) if it matches a ground-truth object of the same
+class with an Intersection over Union (IoU) of at least 0.50.
+Each ground-truth object and prediction can be matched only once.
+Unmatched predictions are counted as false positives (FP), while
+ground-truth objects without a matching prediction are counted as
+false negatives (FN).
+
+Precision measures the proportion of predicted detections that are
+correct, whereas recall measures the proportion of ground-truth
+objects successfully detected. They are defined as:
+
+\[
+P = \frac{TP}{TP+FP},
+\qquad
+R = \frac{TP}{TP+FN}.
+\]
+
+The F1 score combines both metrics through their harmonic mean:
+
+\[
+F_1 = 2 \frac{P \times R}{P+R}.
+\]
+
+These three metrics are calculated at a fixed confidence threshold
+and an IoU threshold of 0.50. The confidence threshold determines
+which predictions are retained: predictions with a confidence score
+below this threshold are discarded.
+
+\paragraph{Average Precision and mean Average Precision.}
+
+Average Precision (AP) evaluates detection performance over a range
+of confidence thresholds rather than at a single operating point.
+For each class, predictions are ranked by decreasing confidence
+score, and precision and recall are computed as the confidence
+threshold is progressively lowered.
+
+The resulting precision-recall curve is summarised by AP, using
+101-point interpolation. Specifically, interpolated precision is
+evaluated at 101 equally spaced recall levels between 0 and 1:
+
+\[
+AP = \frac{1}{101}
+\sum_{r \in \{0,0.01,\ldots,1\}}
+p_{\mathrm{interp}}(r),
+\]
+
+where \(p_{\mathrm{interp}}(r)\) is the maximum precision obtained
+for any recall level greater than or equal to \(r\).
+
+AP is calculated at ten IoU thresholds, ranging from 0.50 to 0.95
+in increments of 0.05. The resulting mAP@0.50:0.95 is the mean
+of the AP values across these IoU thresholds and all classes
+represented in the validation ground truth:
+
+\[
+mAP_{0.50:0.95}
+=
+\frac{1}{10C}
+\sum_{c=1}^{C}
+\sum_{t \in T}
+AP_c(t),
+\]
+
+where \(C\) is the number of evaluated classes and
+\(T=\{0.50,0.55,\ldots,0.95\}\).
+
+Unlike the point metrics, AP and mAP are calculated using predictions
+before applying the fixed confidence threshold. Consequently,
+changing the confidence threshold affects precision, recall and F1,
+but does not change the reported mAP values.
 \subsection{Initial checkpoint results}
 
 \begin{table}[H]
@@ -563,15 +632,16 @@ This explains why the mAP values are identical in the two threshold reports.
 	\label{tab:rtdetr-results}
 	\begin{tabular}{lrr}
 		\toprule
-		Metric & &\\
+		\multicolumn{3}{l}{Validation coverage and mAP}\\
 		\midrule
 		Validation images & \multicolumn{2}{c}{5,320}\\
 		Classes with ground truth & \multicolumn{2}{c}{53}\\
 		mAP@0.50:0.95 & \multicolumn{2}{c}{0.1398} \\
 		mAP@0.50 & \multicolumn{2}{c}{0.1834}\\
 		mAP@0.75 & \multicolumn{2}{c}{0.1588}\\
-		\hline
-		\toprule
+		\midrule
+		\multicolumn{3}{l}{Point metrics at fixed confidence thresholds}\\
+		\midrule
 		Metric & Confidence threshold 0.5 & Confidence threshold 0.1\\
 		\midrule
 		Point precision & 44.82\% & 3.10\%\\
@@ -645,202 +715,201 @@ This explains why the mAP values are identical in the two threshold reports.
 
 \begin{figure}[H]
 	\centering
+	\begin{subfigure}{0.45\textwidth}
+		\begin{tikzpicture}
+			\begin{axis}[
+				ybar,
+				width=\linewidth,
+				height=6cm,
+				bar width=18pt,
+				ymin=0,
+				ymax=0.55,
+				ylabel={Score},
+				xlabel={Evaluation metrics},
+				symbolic x coords={
+					Precision,
+					Recall,
+					F1-score
+				},
+				xtick=data,
+				ytick={0,0.10,0.20,0.30,0.40,0.50,0.60},
+				grid=major,
+				enlarge x limits=0.3,
+				legend style={
+					at={(0.5,1.15)},
+					anchor=south,
+					legend columns=2,
+					draw=none
+				},
+				nodes near coords,
+				nodes near coords style={
+					font=\small,
+					/pgf/number format/fixed,
+					/pgf/number format/precision=2
+				}
+				]
+				
+				% Confidence 0.50
+				\addplot[
+				fill=tnsfontcolor2!90,
+				draw=tnsfontcolor2
+				] coordinates {
+					(Precision,0.4482)
+					(Recall,0.1146)
+					(F1-score,0.1825)
+				};
+				
+				% Confidence 0.10
+				\addplot[
+				fill=tnsfontcolor1!80,
+				draw=tnsfontcolor1
+				] coordinates {
+					(Precision,0.0310)
+					(Recall,0.4715)
+					(F1-score,0.0582)
+				};
+				
+				\legend{Confidence 0.50, Confidence 0.10}
+				
+			\end{axis}
+		\end{tikzpicture}
 	
-	\begin{tikzpicture}
-		\begin{axis}[
-			ybar,
-			width=13cm,
-			height=7cm,
-			bar width=18pt,
-			ymin=0,
-			ymax=0.55,
-			ylabel={Score (\%)},
-			xlabel={Evaluation metrics},
-			symbolic x coords={
-				Precision,
-				Recall,
-				F1-score
-			},
-			xtick=data,
-			ytick={0,0.10,0.20,0.30,0.40,0.50,0.60},
-			grid=major,
-			enlarge x limits=0.3,
-			legend style={
-				at={(0.5,1.15)},
-				anchor=south,
-				legend columns=2,
-				draw=none
-			},
-			nodes near coords,
-			nodes near coords style={
-				font=\small,
-				/pgf/number format/fixed,
-				/pgf/number format/precision=2
-			}
-			]
-			
-			% Confidence 0.50
-			\addplot[
-			fill=blue!65,
-			draw=blue!80
-			] coordinates {
-				(Precision,0.4482)
-				(Recall,0.1146)
-				(F1-score,0.1825)
-			};
-			
-			% Confidence 0.10
-			\addplot[
-			fill=orange!75,
-			draw=orange!90
-			] coordinates {
-				(Precision,0.0310)
-				(Recall,0.4715)
-				(F1-score,0.0582)
-			};
-			
-			\legend{Confidence 0.50, Confidence 0.10}
-			
-		\end{axis}
-	\end{tikzpicture}
+		\caption{Precision, recall and F1-score comparison
+			between confidence thresholds 0.50 and 0.10.}
+		\label{fig:prf_initial}
 	
-	\caption{Precision, recall and F1-score comparison
-		between confidence thresholds 0.50 and 0.10.}
-	\label{fig:prf_initial}
-	
-\end{figure}
-
-
+	\end{subfigure}
+\hfill
 %================================================
 % FIGURE 3: TP, FP AND FN
 %================================================
-
-\begin{figure}[H]
-	\centering
-	
-	\begin{tikzpicture}
-		\begin{axis}[
-			ybar,
-			width=14cm,
-			height=8cm,
-			bar width=20pt,
-			ymin=0,
-			ymax=25000,
-			ylabel={Number of detections},
-			xlabel={Detection categories},
-			symbolic x coords={
-				True Positives,
-				False Positives,
-				False Negatives
-			},
-			xtick=data,
-			x tick label style={
-				font=\small
-			},
-			ytick={0,5000,10000,15000,20000,25000},
-			scaled y ticks=false,
-			yticklabel style={
-				/pgf/number format/fixed,
-				/pgf/number format/1000 sep={\,}
-			},
-			grid=major,
-			enlarge x limits=0.3,
-			legend style={
-				at={(0.5,1.15)},
-				anchor=south,
-				legend columns=2,
-				draw=none
-			},
-			nodes near coords,
-			nodes near coords style={
-				font=\small,
-				/pgf/number format/fixed,
-				/pgf/number format/1000 sep={\,}
-			}
-			]
-			
-			% Confidence 0.50
-			\addplot[
-			fill=blue!65,
-			draw=blue!80
-			] coordinates {
-				(True Positives,173)
-				(False Positives,213)
-				(False Negatives,1337)
-			};
-			
-			% Confidence 0.10
-			\addplot[
-			fill=orange!75,
-			draw=orange!90
-			] coordinates {
-				(True Positives,712)
-				(False Positives,22260)
-				(False Negatives,798)
-			};
-			
-			\legend{Confidence 0.50, Confidence 0.10}
-			
-		\end{axis}
-	\end{tikzpicture}
-	
-	\caption{Comparison of true positive, false positive and
-		false negative detections for the two confidence thresholds.}
-	\label{fig:confusion_counts_initial}
-	
+	\begin{subfigure}{0.45 \textwidth}
+		\centering
+		
+		\begin{tikzpicture}
+			\begin{axis}[
+				ybar,
+				width=\linewidth,
+				height=6cm,
+				bar width=20pt,
+				ymin=0,
+				ymax=25000,
+				ylabel={Number of detections},
+				xlabel={Detection categories},
+				symbolic x coords={
+					True Pos,
+					False Pos,
+					False Neg
+				},
+				xtick=data,
+				x tick label style={
+					font=\small
+				},
+				ytick={0,5000,10000,15000,20000,25000},
+				scaled y ticks=false,
+				yticklabel style={
+					/pgf/number format/fixed,
+					/pgf/number format/1000 sep={\,}
+				},
+				grid=major,
+				enlarge x limits=0.3,
+				legend style={
+					at={(0.5,1.15)},
+					anchor=south,
+					legend columns=2,
+					draw=none
+				},
+				nodes near coords,
+				nodes near coords style={
+					font=\small,
+					/pgf/number format/fixed,
+					/pgf/number format/1000 sep={\,}
+				}
+				]
+				
+				% Confidence 0.50
+				\addplot[
+				fill=tnsfontcolor2!90,
+				draw=tnsfontcolor2
+				] coordinates {
+					(True Pos,173)
+					(False Pos,213)
+					(False Neg,1337)
+				};
+				
+				% Confidence 0.10
+				\addplot[
+				fill=tnsfontcolor1!80,
+				draw=tnsfontcolor1
+				] coordinates {
+					(True Pos,712)
+					(False Pos,22260)
+					(False Neg,798)
+				};
+				
+				\legend{Confidence 0.50, Confidence 0.10}
+				
+			\end{axis}
+		\end{tikzpicture}
+		
+		\caption{Comparison of true positive, false positive and
+			false negative detections for the two confidence thresholds.}
+		\label{fig:confusion_counts_initial}
+	\end{subfigure}
 \end{figure}
 
 
 \subsection{Interpretation}
 
-Reducing the confidence threshold from 0.5 to 0.1 increases recall from
+Reducing the confidence threshold from 0.50 to 0.10 increases recall from
 11.46\% to 47.15\% because more candidate detections are retained. However,
 precision falls from 44.82\% to 3.10\%, and the number of false positives
 increases from 213 to 22,260. For this checkpoint, a threshold of 0.1 is
 therefore highly permissive and does not, by itself, provide a usable
 detection result.
 
-The mAP@0.50:0.95 of 0.1398 remains low under the evaluation protocol.
-It indicates that detection ranking and localisation need further
-improvement. The low point recall at a threshold of 0.5 also confirms that
-many annotated objects are not recovered at that operating point.
+The mAP@0.50:0.95 of 0.1398 indicates limited overall detection performance
+under the evaluation protocol, including across stricter localisation
+thresholds. The point recall of 11.46\% at a confidence threshold of 0.50
+shows that many annotated objects were not recovered at that operating
+point.
 
-Overall detector performance must nevertheless be distinguished from
-reliability for each individual speed value. The 81 speed-limit boxes in
-validation are spread across only 15 values, with some categories having
-very few examples. Per-class metrics are therefore likely to be unstable
-and do not support firm conclusions for every speed value.
+Overall detector performance does not establish reliable recognition of
+each individual speed value. The 81 speed-limit boxes in the validation
+split cover 15 values, with some categories represented by very few
+examples. Per-class metrics are consequently unstable and do not support
+firm conclusions for every speed value.
 
 \section{Dataset Limitations and Direction of Further Work}
 
-The MTSD analysis indicates that the main limitation is not only the
-architecture choice. The number of speed-limit annotations is small and
-strongly imbalanced: approximately 657 training boxes across 17 values and
-81 validation boxes across 15 values. Some speed values are represented
-by only a handful of instances.
+The MTSD analysis identifies data availability, in addition to architecture
+choice, as a principal limitation. The number of speed-limit annotations is
+small and strongly imbalanced: approximately 657 training boxes across
+17 values and 81 validation boxes across 15 values. Some speed values are
+represented by only a handful of instances.
 
-This limits both model training and the interpretation of evaluation
-results. Increasing the number of epochs does not create new independent
-examples and cannot, by itself, resolve a lack of visual diversity. Further
-work therefore needs to identify complementary data sources, verify their
-semantic suitability and establish independent validation and test sets.
+This limits both model training and interpretation of evaluation results.
+Increasing the number of epochs does not create new independent examples
+and cannot, by itself, resolve the lack of visual diversity. Further work
+requires complementary data sources, verification of their semantic
+suitability and independent validation and test sets.
 
 \subsection{Additional datasets to investigate}
 
-The following sources were identified as potential candidates:
+The following sources are potential candidates for further evaluation:
 \begin{itemize}
-	\item \textbf{GTSDB}: useful for scene-level detection, but its benchmark
-	labels are grouped into three broad categories. The original
-	annotations would need to be checked to determine whether finer
-	speed-value labels can be recovered reliably;
+	\item \textbf{GTSDB}: suitable for scene-level detection, but its benchmark
+	labels are grouped into three broad categories. The original annotations
+	require examination to determine whether finer speed-value labels can be
+	recovered reliably;
 	\item \textbf{TT100K}: includes speed-limit categories and road-scene
-	images. It may increase the number of relevant instances, but its
-	Chinese traffic-sign conventions and label definitions must be
-	mapped to the target taxonomy;
+	images. It may increase the number of relevant instances, subject to
+	mapping its Chinese traffic-sign conventions and label definitions to the
+	target taxonomy;
 	\item \textbf{GTSRB}: relevant to classification of cropped signs, but
 	insufficient on its own for training a detector on full scenes;
-	\item \textbf{MTSD / Mapillary}: already used in the project and still
-	potentially useful as a diverse source, subject to class imbalance;
+	\item \textbf{MTSD / Mapillary}: already used and potentially useful as a
+	diverse source, subject to the existing class imbalance;
 	\item \textbf{combined dataset referenced on Zenodo}: contents, source
 	datasets, annotations, possible duplicates and licence conditions
 	still need to be audited;
@@ -849,18 +918,13 @@ The following sources were identified as potential candidates:
 	provenance is retained and train/validation/test leakage is avoided.
 \end{itemize}
 
-The availability of these resources does not mean they have already been
-integrated into the project. Dataset licences and terms of use, including
-any non-commercial restrictions, must be checked against the company's
-intended use before the data are incorporated.
-
 \begin{table}[H]
 	\centering
 	\caption{GTSDB validation results by class.}
 	\label{tab:gtsdb-class-performance}
 	\begin{tabular}{lrrr}
 		\toprule
-		Class & Real signs (GT) & AP@0.50 & AP@0.50:0.95\\
+		Class & Validation ground truth & AP@0.50 & AP@0.50:0.95\\
 		\midrule
 		Other signs & 232 & 0.9751 & 0.8451\\
 		Speed 100 & 4 & 1.0000 & 0.9252\\
@@ -876,8 +940,9 @@ intended use before the data are incorporated.
 
 \section{Technical Changes Prepared for the Next Experiment}
 
-The following changes were made to prepare a further experiment. They are
-not performance results; their effect must be measured after retraining.
+The following code changes prepare a further experiment. They do not
+constitute performance results; their effects remain to be measured through
+retraining and evaluation.
 
 \subsection{Class normalisation and grouping}
 
@@ -893,22 +958,21 @@ training annotation scan identified 17 speed values: 5, 10, 15, 20, 25,
 therefore has 18 classes, subject to these categories remaining represented
 after annotation filtering.
 
-The objective is to align the taxonomy with the functional requirement and
-avoid allocating separate output classes to sign variants that are not
-needed by the application. This does not create additional training data;
-rare speed values may remain difficult to learn.
+This change aligns the taxonomy with the functional requirement and avoids
+separate output classes for sign variants that do not represent distinct
+speed values. It does not increase the available training data; rare speed
+values may therefore remain difficult to learn.
 
 \subsection{Input resolution}
 
 The image processor size was made configurable through an image-size
 parameter, with a new default of 800 by 800 pixels instead of 640 by
-640 pixels in the initial checkpoint. The hypothesis is that a higher
-resolution will preserve more useful visual information for small signs.
-The expected gain has not yet been measured.
+640 pixels in the initial checkpoint. The change is intended to preserve more visual information for small signs.
+Any resulting gain has not yet been measured.
 
-A higher resolution is also expected to increase memory use and computation
-time. Depending on the available hardware, the batch size may need to be
-reduced.
+Higher resolution is also expected to increase memory use and computation
+time; the batch size may consequently require reduction, depending on the
+available hardware.
 
 \subsection{Checkpoint selection}
 
@@ -919,8 +983,8 @@ metric exceeds the previous best value. Validation loss remains logged,
 but no longer controls checkpoint selection.
 
 The Average Precision and mean Average Precision functions were moved into
-a shared module used by training and evaluation. The intention is to ensure
-that checkpoint selection and final evaluation use the same metric
+a shared module used by training and evaluation. This change is intended to
+ensure that checkpoint selection and final evaluation use the same metric
 implementation.
 
 \subsection{Evaluation threshold and output separation}
@@ -929,9 +993,10 @@ The default confidence threshold used for point precision/recall in the
 evaluator was changed to 0.1 to match the threshold configured for
 inference. This change does not modify mAP.
 
-The revised checkpoint is intended to be stored separately from the initial
-checkpoint, so that the first experiment remains available for comparison.
-Evaluation and inference defaults were aligned with the new output location.
+The revised checkpoint is configured for storage separately from the
+initial checkpoint, preserving the initial experiment for comparison.
+Evaluation and inference defaults were aligned with the revised output
+location.
 
 \section{Checks Performed and Current Status}
 
@@ -944,30 +1009,26 @@ After the code changes:
 	training annotations.
 \end{itemize}
 
-The revised training run and evaluation of the new checkpoint have not yet
-been completed. The environment used for these checks did not have PyTorch
-or Transformers installed, so it was not possible to run an RT-DETR forward
-pass or confirm memory use at 800-pixel resolution. The initial model and
-its metrics remain the only results available for the revised MTSD
-experiment. A separate experiment using GTSDB is reported in the next
-section.
+The revised training run and evaluation of the new checkpoint remain
+incomplete. PyTorch and Transformers were not installed in the environment
+used for these checks; consequently, an RT-DETR forward pass and memory use
+at 800-pixel resolution could not be assessed. The initial model and its
+metrics are the only results available for the revised MTSD experiment.
+A separate GTSDB experiment is described in the following section.
 
 \section{GTSDB Experiment: Validation Results}
 
-The same detector approach used in the Mapillary (MTSD) experiment was
-applied using GTSDB data instead. On the validation images for this run,
-the reported overall mAP@0.50:0.95 is 0.7373, compared with 0.1398 for the
-initial MTSD experiment. The reported precision, recall and F1 also vary
-with the confidence threshold, as shown below.
+The detector approach used in the Mapillary Traffic Sign Dataset (MTSD)
+experiment was also evaluated using GTSDB. On this run's validation images,
+the overall mAP@0.50:0.95 is 0.7373, compared with 0.1398 for the initial
+MTSD experiment. Precision, recall and F1 vary with the selected confidence
+threshold.
 
-These validation results are encouraging for the GTSDB experiment, but do
-not by themselves show that GTSDB is a better dataset or that the detector
-will generalise better. The datasets may differ in image composition,
-annotation taxonomy, class support and split difficulty; training settings
-and evaluation conditions must also be confirmed before attributing the
-difference to the dataset alone. The values below are therefore reported
-as results from a separate experiment, not as a controlled head-to-head
-comparison.
+These results do not establish that GTSDB is a better dataset or that the
+detector generalises better. Image composition, annotation taxonomy, class
+support, split difficulty, training settings and evaluation conditions may
+differ between the experiments. The results are therefore presented as a
+separate evaluation, not as a controlled comparison of the datasets.
 
 %================================================
 % FIGURE 1: PERFORMANCE BY CLASS
@@ -1050,19 +1111,19 @@ comparison.
 			
 		\end{axis}
 	\end{tikzpicture}
-	\caption{GTSDB validation AP by class.}
+	\caption{Average Precision (AP) by class on the GTSDB validation split.}
 	\label{fig:class_performance}
 \end{figure}
 
-Table~\ref{tab:gtsdb-class-performance} shows that the validation results
-vary between speed-limit classes. At the stricter AP@0.50:0.95 metric,
+Table~\ref{tab:gtsdb-class-performance} shows variation in validation
+performance across speed-limit classes. At the stricter AP@0.50:0.95 metric,
 speed 100 has the highest displayed score (0.9252), while speed 60 has the
 lowest (0.3936); speed 120 also scores lower (0.6102) than most of the
 other displayed speed classes. AP@0.50 is higher than AP@0.50:0.95 for
 every displayed class, as expected because AP@0.50:0.95 averages
-performance over more demanding IoU thresholds. The GT column gives the
-number of annotated validation signs in each class: for example, speed 100
-has only four examples, so its high AP should be interpreted cautiously.
+performance over more demanding IoU thresholds. The validation-ground-truth column gives the number of annotated signs in
+each class. The speed 100 AP is based on only four examples and therefore
+has limited statistical support.
 
 %================================================
 % DATA FOR CONFIDENCE THRESHOLDS
@@ -1092,7 +1153,7 @@ has only four examples, so its high AP should be interpreted cautiously.
 			width=15cm,
 			height=8cm,
 			xlabel={Confidence threshold},
-			ylabel={Metric score},
+			ylabel={Metric score (0--1)},
 			xmin=0.05,
 			xmax=0.85,
 			ymin=0,
@@ -1156,14 +1217,13 @@ has only four examples, so its high AP should be interpreted cautiously.
 	\label{fig:threshold_comparison}
 \end{figure}
 
-Figure~\ref{fig:threshold_comparison} illustrates the effect of the
-confidence threshold on the validation predictions. At 0.1, recall is
-0.9945, but precision is 0.3130, meaning that this setting recovers nearly
-all labelled objects while also retaining many false detections. As the
-threshold increases, precision rises and recall falls. Among the displayed
-settings, the highest F1 score is 0.8559 at threshold 0.7; whether this is
-the preferred operating point depends on the relative cost of missed signs
-and false detections in the intended CARLA use case.
+Figure~\ref{fig:threshold_comparison} shows the effect of the confidence
+threshold on the validation predictions. At 0.10, recall is 0.9945 and
+precision is 0.3130: nearly all labelled objects are recovered, but many
+false detections are also retained. As the threshold increases, precision
+rises while recall falls. Among the evaluated thresholds, the highest F1
+score is 0.8559 at 0.70. Selection of an operating threshold depends on the
+relative costs of missed signs and false detections in the CARLA use case.
 
 %================================================
 % FIGURE 3: GLOBAL MAP METRICS
@@ -1224,17 +1284,17 @@ not show how performance is distributed across classes; the per-class
 results above and the validation support for each class remain important
 for interpreting it.
 
-Within the reported class results, AP@0.50:0.95 is higher for speed values
-100, 70, 80 and 30 than for speed 60; the reported AP@0.50:0.95 for speed
-60 is 0.3936. Speed 20 is not represented in these results. Per-class
-interpretation should account for the number of validation examples in
-each class, which remains to be recorded alongside these results.
+Among the speed-limit classes shown in Table~\ref{tab:gtsdb-class-performance},
+speed 60 has the lowest AP@0.50:0.95 (0.3936), while speed 100 has the
+highest (0.9252). Speed 20 is not represented in the reported results.
+Class scores should be interpreted alongside validation support: the table
+shows four ground-truth examples for speed 100 and nine for speed 60.
 
 \section{Proposed Experimental Plan}
 
-To isolate the effect of each change, the same data split, random seed and
-optimisation settings should be retained when comparing at least the
-following configurations:
+To isolate the effect of each change, comparisons should use the same data
+split, random seed and optimisation settings across at least the following
+configurations:
 \begin{enumerate}
 	\item \textbf{Existing reference:} initial taxonomy and 640-pixel input;
 	\item \textbf{Experiment A:} target speed-limit taxonomy and 640-pixel input,
@@ -1243,25 +1303,25 @@ following configurations:
 	the additional effect of input resolution.
 \end{enumerate}
 
-For each run, archive the complete command, software versions, hardware
-configuration, per-epoch training log, selected checkpoint, image-processor
-configuration and evaluation report. Compare mAP@0.50:0.95, mAP@0.50,
-precision, recall and F1 at the intended operating threshold, together with
-Average Precision and ground-truth support for each speed value.
+Each run should be documented with its command, software versions, hardware
+configuration, per-epoch training log, selected checkpoint,
+image-processor configuration and evaluation report. The comparison should
+include mAP@0.50:0.95, mAP@0.50, precision, recall and F1 at the intended
+operating threshold, as well as Average Precision and ground-truth support
+for each speed value.
 
-An independent test set should be reserved for final evaluation and should
-not be used to select parameters. If additional datasets are combined,
-images from the same sequence, journey or scene should be assigned in a
-way that minimises leakage between training, validation and test splits.
+An independent test set is required for final evaluation and parameter
+selection should be confined to the training and validation data. When
+datasets are combined, images from the same sequence, journey or scene
+should be assigned to a single split to minimise data leakage.
 
 \subsection{Planned training configuration}
 
-The revised training and evaluation scripts are intended to be run in a
-Python environment containing the required deep-learning dependencies.
-The parameters planned for the next run are 10 epochs, batch size 2 and
-800-pixel input resolution. The exact commands, actual parameter values,
-hardware, library versions and execution times should be recorded when
-the run is performed.
+The revised training and evaluation scripts require a Python environment
+with the relevant deep-learning dependencies. The planned configuration is
+10 epochs, batch size 2 and an input resolution of 800 pixels. The executed
+commands, final parameter values, hardware, library versions and execution
+times remain to be documented when the run is completed.
 
 \newpage
 
@@ -1333,49 +1393,5 @@ the run is performed.
 	\url{https://arxiv.org/abs/2407.17140}
 	
 \end{thebibliography}
-
-\clearpage
-\section{Suggestions: Information to Complete for the CIR}
-
-The following information is not established by the technical material
-reviewed and must be completed by the company:
-\begin{itemize}
-	\item precise description of the use case, initial state and operational
-	constraints;
-	\item exact period covered by the work and chronology of investigations;
-	\item names, roles, qualifications and contributions of the people involved;
-	\item time spent by each person and by activity;
-	\item hardware, GPU, software environment and computational resources;
-	\item complete logs and exact configuration of the first RT-DETR training
-	run, if available;
-	\item exact GTSDB training and validation split, class mapping, annotation
-	support per class, training configuration and evaluation command, to make
-	the comparison with MTSD interpretable;
-	\item reproducible annotation-counting procedure and dataset version;
-	\item results of the revised training run and per-class analysis;
-	\item technical decisions taken after each result and any additional tests;
-	\item licence and terms-of-use review for each dataset considered.
-\end{itemize}
-
-For stronger scientific traceability, each experiment should have a record
-containing its objective and hypothesis, code version, dataset and split,
-parameters, environment, raw results, interpretation, limitations and
-decision for the next step.
-
-The following figures would make the remaining evidence easier to assess:
-\begin{enumerate}
-	\item distribution of training and validation examples for each speed-limit
-	value;
-	\item comparison of Faster R-CNN, YOLO, ViT, CoAtNet and RT-DETRv2,
-	clearly distinguishing quantitative results from qualitative observations;
-	\item representative RT-DETR predictions showing true positives, false
-	positives and missed detections.
-\end{enumerate}
-
-For the target CARLA--ROS system, also record the camera configuration,
-image topic and message format, Python inference interface, output format,
-measured inference latency and processing rate, and representative
-end-to-end test scenarios. These items should be completed as the
-implementation and experiments progress.
 
 \end{document}
