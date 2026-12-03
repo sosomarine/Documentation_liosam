@@ -52,6 +52,7 @@ classificationLevel = Interne % Public, Interne, Restreint, Confidentiel
 \usepackage{enumitem}
 \usepackage{tikz}
 \usepackage{float}
+\usepackage{subcaption}
 
 \usepackage{pgfplots}
 
@@ -84,47 +85,14 @@ classificationLevel = Interne % Public, Interne, Restreint, Confidentiel
 \tableofcontents
 \newpage
 
-\section{Executive Summary}
+\section{Technical Context, Objective and Identified Challenges}
 
 The project aims to detect speed-limit signs in a simulated driving scene
 and identify their displayed numerical values. The target processing chain
 is a camera integrated into CARLA, image transport through ROS, and Python
 inference on the received camera images. The complete perception task
 requires locating signs in the full scene as well as identifying their
-speed values; classification of pre-cropped signs alone is not sufficient.
-
-Several AI approaches and datasets were investigated, including generic YOLO
-object detection, GTSRB-based image classification, Faster R-CNN evaluated on
-GTSDB, a custom YOLOv8 detector, and RT-DETRv2 adapted to the Mapillary Traffic
-Sign Dataset (MTSD). The exploratory work highlighted different limitations:
-intermittent predictions on selected local images, classification models that
-do not localise signs in full scenes, and detection taxonomies that are too
-broad to return a specific speed value.
-
-The most complete quantitative experiment currently documented concerns
-RT-DETRv2 with a ResNet-50 backbone, adapted to MTSD. The initial checkpoint
-achieved an mAP@0.50:0.95 of 0.1398 on 5,320 validation images. At a confidence
-threshold of 0.5, point recall was 11.46\%. At a threshold of 0.1, recall
-increased to 47.15\%, while precision fell to 3.10\%. This demonstrates a
-substantial trade-off between missed detections and false positives.
-
-The annotation analysis also revealed a major data limitation for the target
-task: approximately 657 speed-limit bounding boxes across 17 values in the
-training split, compared with only 81 boxes across 15 values in validation.
-Several speed classes have very few examples. The available distribution is
-therefore insufficient to draw reliable conclusions for every individual
-speed value.
-
-Following this analysis, the code was prepared for a further experiment:
-merging sign variants that represent the same speed value, retaining different
-numerical speed values as separate classes, increasing the input resolution
-to 800 pixels, and selecting checkpoints using validation mAP. Targeted unit
-tests and syntax checks passed, but the revised training run has not yet been
-completed. The CARLA--ROS inference chain and its end-to-end performance have
-not yet been documented as validated. Any expected model improvement remains
-a hypothesis to be tested.
-
-\section{Technical Context, Objective and Identified Challenges}
+speed values.
 
 \subsection{Functional objective}
 
@@ -133,25 +101,19 @@ The objective is to process a road image and:
 	\item detect the signs present in the scene and return their bounding boxes;
 	\item distinguish speed-limit signs from other road signs;
 	\item associate each relevant sign with its displayed numerical value
-	(for example, 30, 50, 80 or 110 km/h).
+	(for example, 30, 50, 80 or 110 km/h).\\
 \end{enumerate}
 
 The intended system chain is:
 \begin{enumerate}
 	\item CARLA renders images from a camera attached to the simulated vehicle;
-	\item ROS makes the camera images available to the inference component;
+	\item CARLA API makes the camera images available to the ROS2 inference code;
 	\item a Python script or node runs the detector on each received image;
 	\item the result provides the sign location and predicted speed value for
-		use by the simulation.
+		use by the simulation.\\
 \end{enumerate}
 
-This is the target architecture. The ROS interface, topic and message format,
-camera configuration, inference rate and downstream use of predictions remain
-to be confirmed and documented as implementation progresses.
-
-In the multi-class detection experiments described here, the speed value is
-predicted as an object class. The approach is not an OCR pipeline that first
-detects a sign and then reads the individual digits.
+The architecture is depicted showing the intended end-to-end flow in Figure~\ref{fig:carla-ros-architecture}.
 
 \begin{figure}[H]
 	\centering
@@ -159,12 +121,12 @@ detects a sign and then reads the individual digits.
 		node distance=8mm,
 		block/.style={rectangle,draw,rounded corners,fill=blue!8,
 			minimum width=9cm,align=center,inner sep=5pt},
-		arrow/.style={-{stealth},thick}
+		arrow/.style={-{stealth},thick}, node distance=5mm,
 		]
-		\node[block] (camera) {CARLA vehicle camera\\Rendered road-scene image};
-		\node[block,below=of camera] (ros) {ROS image topic\\Camera image published to the inference component};
-		\node[block,below=of ros] (inference) {Python inference\\ROS image conversion and multi-class object detection};
-		\node[block,below=of inference] (result) {Detection output\\Bounding box, predicted speed-limit value and confidence};
+		\node[block,fill=green!10] (camera) {\textbf{CARLA vehicle camera}\\Rendered road-scene image};
+		\node[block,below=of camera,fill=violet!20] (ros) {\textbf{ROS image topic}\\Camera image published by Python API};
+		\node[block,below=of ros] (inference) {\textbf{Python inference}\\ROS image conversion and multi-class object detection};
+		\node[block,below=of inference,fill=violet!20] (result) {\textbf{Detection output}\\Bounding box, predicted speed-limit value and confidence};
 		\draw[arrow] (camera)--(ros);
 		\draw[arrow] (ros)--(inference);
 		\draw[arrow] (inference)--(result);
@@ -172,10 +134,6 @@ detects a sign and then reads the individual digits.
 	\caption{Currently proposed CARLA--ROS camera inference architecture.}
 	\label{fig:carla-ros-architecture}
 \end{figure}
-
-Figure~\ref{fig:carla-ros-architecture} summarises the intended end-to-end
-flow. It is the system architecture targeted by the project; the complete
-CARLA--ROS inference path has not yet been reported as validated.
 
 \subsection{Technical challenges}
 
@@ -194,7 +152,7 @@ The main challenges identified during the work are:
 	must be assessed against the intended operating conditions.
 \end{itemize}
 
-The technical uncertainty investigated can be stated as follows: whether
+The technical uncertainty investigated can0  be stated as follows: whether
 available annotated data and transferable detection/classification
 architectures can provide reliable localisation of signs in road scenes
 while accurately distinguishing individual speed-limit values, particularly
@@ -211,24 +169,128 @@ scene-level detection \cite{mogelmose2012,gtsdb,stallkamp2012}.
 
 \subsection{Detection and recognition methods}
 
-Object detectors return locations and class scores for objects in a full
-image. Two-stage methods such as Faster R-CNN first propose candidate
-regions and then classify and refine them; one-stage methods such as YOLO
-predict boxes and classes in a single pass, with an emphasis on inference
-speed \cite{ren2015,yolov7}. Transformer-based detectors, including
-RT-DETRv2, provide another end-to-end approach and are designed to support
-real-time detection \cite{rtdetrv2}. These general-purpose architectures
-are relevant candidates, but results on generic object benchmarks do not
-establish accuracy on traffic signs or on individual speed values.
+Traffic-sign perception can be implemented with several families of
+artificial-intelligence methods. Earlier computer-vision pipelines combine
+hand-designed cues, such as colour, shape or edge patterns, with a
+classifier such as a support-vector machine. They can be relatively light
+and interpretable, but their performance depends on carefully engineered
+features and may degrade under changes in lighting, viewpoint, blur or
+occlusion. Modern deep-learning systems learn visual features from labelled
+examples. Convolutional neural networks (CNNs) are well suited to local
+image patterns and remain common in both classifiers and detector backbones;
+their learned features can be transferred from a large pre-training dataset
+and fine-tuned on traffic signs. This transfer learning reduces the amount
+of task-specific training required, but does not remove the need for
+representative labels or careful validation.
 
-Recognition models such as CNNs and Vision Transformers classify a supplied
-image or crop; they do not, on their own, locate signs in a full camera
-frame. The German Traffic Sign Recognition Benchmark (GTSRB) evaluates
-classification of cropped sign images, whereas GTSDB evaluates detection in
-road scenes \cite{stallkamp2012,gtsdb}. A complete system can therefore
-use a single multi-class detector, or detect signs first and classify each
-crop in a second stage. The latter can focus recognition on speed values,
-but depends on the detector successfully finding each sign.
+The choice of model also depends on whether the task is classification or
+detection. An image classifier assigns a label to a supplied image or crop,
+whereas an object detector must additionally locate each instance in the
+full frame and can return several signs at once. Within detection, two-stage
+methods such as Faster R-CNN first propose candidate regions and then
+classify and refine them. One-stage methods such as YOLO predict locations
+and classes in a single pass, making them attractive when inference latency
+matters \cite{ren2015,yolov7}. These are design trade-offs rather than
+guarantees: accuracy and speed depend on the dataset, model size, input
+resolution and hardware.
+
+Vision Transformers (ViTs) use attention to relate information across
+different parts of an image, in contrast to the primarily local operations
+of convolutional layers. They can be used as image classifiers or as
+components of a detector; hybrid CNN--transformer designs also combine
+local visual features with broader context. Detection Transformers such as
+RT-DETRv2 predict object sets through an end-to-end detection architecture
+and target real-time inference \cite{rtdetrv2}. Such architectures are
+state-of-the-art candidates, not an assurance of superior results on a
+specific traffic-sign task: small objects, limited training examples and
+domain differences can dominate the choice of architecture.
+
+For the recognition stage, a system can either train a detector to predict
+each speed value directly, or detect signs first and apply a specialised
+classifier to each crop. Direct multi-class detection is simpler at
+inference time and produces locations and values together, but requires
+sufficient labelled examples for every value (see Figure \ref{fig:direct-archi-ia}).
+A two-stage design (see Figure \ref{fig:two-stage-ia}) lets the
+recogniser focus on the sign and can reuse cropped-sign classification data;
+however, a missed or poorly localised detection cannot be recovered by the
+classifier, and cropping may remove useful pixels from a distant sign. A
+third option is optical character recognition (OCR): after localisation,
+the system reads the digits and interprets them as a speed value. OCR can
+generalise beyond a fixed list of classes, but requires reliable text
+localisation and reading, and must handle sign-specific typography and
+image degradation. A closed-set classifier is often more direct when the
+valid values and sign designs are known in advance.
+
+\begin{figure}[H]
+	\centering
+	\begin{subfigure}{0.45\textwidth}
+			\centering
+			\begin{tikzpicture}[
+				node distance=3mm,
+				block/.style={
+					rectangle, draw, rounded corners,
+					fill=blue!8,
+					text width=6cm,
+					align=center,
+					inner sep=2pt,
+					font=\footnotesize
+				},
+				arrow/.style={-{stealth}, semithick}
+				]
+				\node[block, fill=violet!20] (img) {\textbf{Full road image}};
+				\node[block,below=of img] (det) {\textbf{Direct multi-class detection}\\Detection of traffic signs, bounding boxes and speed-limit value};
+				\node[block,below=of det, fill=violet!20] (out) {\textbf{Output}\\Sign location and predicted speed value};
+				\draw[arrow] (img)--(det);
+				\draw[arrow] (det)--(out);
+			\end{tikzpicture}
+			\caption{Direct multi-class detection architecture}
+			\label{fig:direct-archi-ia}
+	\end{subfigure}
+	\hfill
+	\begin{subfigure}{0.45\textwidth}
+		\centering
+		\begin{tikzpicture}[
+			node distance=3mm,
+			block/.style={
+				rectangle, draw, rounded corners,
+				fill=blue!8,
+				text width=6cm,
+				align=center,
+				inner sep=2pt,
+				font=\footnotesize
+			},
+			arrow/.style={-{stealth}, semithick}
+			]
+			\node[block, fill=violet!20] (img) {\textbf{Full road image}};
+			\node[block,below=of img] (det) {\textbf{Object detector}\\Detection of traffic signs and bounding boxes};
+			\node[block,below=of det] (crop) {\textbf{Cropping}\\Extraction and normalisation of detected sign regions};
+			\node[block,below=of crop] (cls) {\textbf{Specialised classifier}\\Recognition of the speed-limit value};
+			\node[block,below=of cls, fill=violet!20] (out) {\textbf{Output}\\Sign location and predicted speed value};
+			\draw[arrow] (img)--(det);
+			\draw[arrow] (det)--(crop);
+			\draw[arrow] (crop)--(cls);
+			\draw[arrow] (cls)--(out);
+		\end{tikzpicture}
+		\caption{Two-stage architecture separating object detection from speed-value classification.}
+		\label{fig:two-stage-ia}
+	\end{subfigure}
+	\caption{Architecture types}
+	\label{fig:archi-styles}
+\end{figure}
+
+These approaches are generally trained with supervised learning, using
+annotated boxes for detection and class labels for recognition. Pre-training
+and fine-tuning, along with realistic augmentation, can improve data
+efficiency and robustness; they cannot compensate for missing classes or a
+large mismatch between training imagery and deployment conditions.
+Semi-supervised or synthetic-data approaches may help expand training
+coverage, but their labels and simulated visual characteristics must be
+checked against real examples. For this project, the German Traffic Sign
+Recognition Benchmark (GTSRB) evaluates classification of cropped signs,
+whereas GTSDB evaluates detection in road scenes
+\cite{stallkamp2012,gtsdb}. Their different tasks illustrate why evaluation
+must match the intended system: detection quality, per-value recognition,
+precision and recall, and end-to-end latency should all be considered.
 
 \subsection{Datasets, small signs and transfer to simulation}
 
@@ -249,25 +311,11 @@ does not establish performance on real camera imagery. Synthetic and
 real-world evaluations should be reported separately whenever both are in
 scope.
 
-\subsection{Relevance to the CARLA--ROS target}
-
-For this project, the intended inference path is a CARLA camera image
-published through ROS, conversion of the ROS image message to an OpenCV
-image, and Python inference on the resulting frame. The ROS
-\code{cv_bridge} package documents this image-conversion interface
-\cite{cvbridge}. The perception output should retain, at minimum, the
-detected sign location, predicted speed-limit value and confidence score.
-End-to-end latency and detection/classification performance still need to
-be measured in the target CARLA--ROS setup; the literature and local
-experiments described here do not yet establish those system-level results.
-
-\subsection{Relevant datasets}
-
-\begin{longtable}{>{\raggedright\arraybackslash}p{2.0cm}
-		>{\raggedright\arraybackslash}p{3.2cm}
-		>{\raggedright\arraybackslash}p{4.0cm}
+\begin{longtable}{>{\raggedright\arraybackslash}p{1.2cm}
+		>{\raggedright\arraybackslash}p{4.2cm}
+		>{\raggedright\arraybackslash}p{3.5cm}
 		>{\raggedright\arraybackslash}p{4.0cm}}
-	\caption{Comparison of datasets considered during the investigation.}
+	\caption{Comparison of datasets considered}
 	\label{tab:datasets}\\
 	\toprule
 	Dataset & Task and content & Relevance to the project & Limitations and points to verify\\
@@ -281,8 +329,7 @@ experiments described here do not yet establish those system-level results.
 	Large-scale traffic-sign detection and classification. The publication
 	describes approximately 100,000 images, more than 300 sign classes, and
 	fully and partially annotated subsets. &
-	Geographic and visual diversity; detailed annotations; already used in
-	the project's experiments. &
+	Geographic and visual diversity; detailed annotations. &
 	The annotations are distributed across many classes. In the local
 	annotation analysis, speed-limit signs are a small minority: 657 training
 	boxes and 81 validation boxes. \cite{ertler2019}\\
@@ -301,7 +348,7 @@ experiments described here do not yet establish those system-level results.
 	Relevant for testing recognition of an already isolated sign and comparing
 	image classifiers. &
 	Primarily a classification benchmark on cropped signs, not a complete
-	solution for detecting multiple signs in a road scene. \cite{gtsrb}\\
+	solution for detecting multiple signs in a road scene. \cite{stallkamp2012}\\
 	\midrule
 	TT100K &
 	Detection and classification dataset based on Tencent Street View images;
@@ -315,8 +362,6 @@ experiments described here do not yet establish those system-level results.
 	\bottomrule
 \end{longtable}
 
-\subsection{Implications for dataset selection}
-
 These datasets are not interchangeable. GTSRB is suited to classification
 of cropped signs; GTSDB addresses scene-level detection with three broad
 categories; MTSD and TT100K provide richer road scenes but differ in
@@ -328,74 +373,27 @@ images in a dataset is not sufficient: the number of instances per speed
 value, semantic consistency and representation across training and
 evaluation splits must also be checked. Combining datasets could increase
 the number of examples, but would require harmonising class definitions,
-annotation formats, duplicates and licences. The combined dataset
-referenced during the project remains to be audited for its contents,
-provenance and conditions of use before it can be considered an established
-source for training.
+annotation formats, duplicates and licences. 
 
-\subsection{Alternative two-stage architecture}
-
-An alternative is to separate localisation and fine-grained recognition:
-\begin{enumerate}
-	\item an object detector identifies traffic signs and returns bounding boxes;
-	\item the detected regions are cropped from the original image;
-	\item a specialised classifier predicts the speed value from each crop.
-\end{enumerate}
-
-This approach could make it possible to train the classifier on cropped
-sign images, including data originating from classification datasets.
-However, it introduces a dependency on the first-stage detector: a missed
-sign cannot be recovered by the classifier. Crop quality, image resolution,
-score calibration and consistency between the two taxonomies must also be
-evaluated. This architecture is a proposed research direction and has not
-been validated by the experiments reported here.
-
-\begin{figure}[H]
-	\centering
-	\begin{tikzpicture}[
-		node distance=8mm,
-		block/.style={rectangle,draw,rounded corners,fill=blue!8,
-			minimum width=9cm,align=center,inner sep=5pt},
-		arrow/.style={-{stealth},thick}
-		]
-		\node[block] (img) {Full road image};
-		\node[block,below=of img] (det) {Object detector\\Detection of traffic signs and bounding boxes};
-		\node[block,below=of det] (crop) {Extraction and normalisation of detected sign regions};
-		\node[block,below=of crop] (cls) {Specialised classifier\\Recognition of the speed-limit value};
-		\node[block,below=of cls] (out) {Output: sign location and predicted speed value};
-		\draw[arrow] (img)--(det);
-		\draw[arrow] (det)--(crop);
-		\draw[arrow] (crop)--(cls);
-		\draw[arrow] (cls)--(out);
-	\end{tikzpicture}
-	\caption{Proposed two-stage architecture separating object detection from speed-value classification.}
-	\label{fig:two-stage}
-\end{figure}
 
 \section{Prior Approaches and Exploratory Investigations}
 
 Several models and approaches were examined before and alongside the
-RT-DETRv2 experiment. The findings below reflect the experimental notes and
-outputs available for this project. Where no reproducible protocol or
-quantitative metric is available, the observation is explicitly described
-as qualitative rather than as a benchmark result.
+RT-DETRv2 experiment.
 
-\subsection{Generic pre-trained YOLO model}
-
-A generic pre-trained Ultralytics YOLO model was run on a public example
-image containing a bus. The output detected buses and people. This test
-checked that the inference pipeline could run on generic object categories;
-it was not an experiment with a traffic-sign-specific detector and provides
-no evidence about speed-limit recognition.
+%\subsection{Generic pre-trained YOLO model}
+%
+%A generic pre-trained Ultralytics YOLO model was run on a public example
+%image containing a bus. The output detected buses and people. This test
+%checked that the inference pipeline could run on generic object categories;
+%it was not an experiment with a traffic-sign-specific detector and provides
+%no evidence about speed-limit recognition.
 
 \subsection{Local YOLOv8m model}
 
-A local YOLOv8m checkpoint was tested on a road image. The recorded
-conclusion identifies an insufficient quantity of usable data/labels and
+A local YOLOv8m checkpoint was tested on a road image. There is an insufficient quantity of usable data/labels and
 intermittent behaviour: a 60 km/h sign was detected in some runs or images
-but missed in others. No precision, recall or mAP report is available for
-this experiment. It therefore did not establish reproducible performance
-or robust coverage of speed values.
+but missed in others.
 
 \subsection{ViT classifier trained on GTSRB}
 
@@ -404,29 +402,21 @@ image. Unlike an object detector, the model assigns a class to the supplied
 image and does not return a bounding box locating the sign in the original
 scene.
 
-The experimental notes report unstable results, including after cropping.
+Unstable results were denoted, including after cropping the images.
 In particular, signs displaying 120 or 130 km/h were sometimes confused
-with the 30 km/h class. Results for 70 and 80 km/h were described as better,
-but not consistent. Manual cropping was therefore not established as a
-general solution: it did not demonstrably eliminate classification errors
-and did not address sign localisation in a full scene.
+with the 30 km/h class. The results for 70 and 80 km/h seems better,
+but are not consistent. Furthermore, this model is a classification one 
+and don't address sign localization in a full scene.
 
-\subsection{Custom YOLOv8 detector}
+\subsection{Custom YOLOv8 detector on Mapillary}
 
-A third-party YOLOv8 project, described as trained on Mapillary data
-supplemented with local signs, was tested on selected images. The local
-conclusion reports unsatisfactory results on the examined signs and notes
-that, in those tests, the generic YOLO model detected cars more effectively
+A third-party YOLOv8 project, trained on Mapillary data
+supplemented with local signs, was tested on selected images. The results are unsatisfactory on the examined signs. In those tests, the generic YOLO model detected cars more effectively
 than signs.
-
-This is a qualitative observation. No metric report comparable to the
-MTSD/RT-DETR evaluation is available for this experiment. Claims in the
-upstream project's documentation are not treated as results measured on
-the project's own images and target classes.
 
 \subsection{Faster R-CNN on GTSDB}
 
-This experiment used Faster R-CNN Inception-ResNet-v2 atrous with the
+This model is a Faster R-CNN Inception-ResNet-v2 trained with the
 German Traffic Sign Detection Benchmark. The local label map defines only
 three classes: \code{prohibitory}, \code{mandatory} and \code{danger}.
 The \code{mandatory} category groups mandatory signs and does not
