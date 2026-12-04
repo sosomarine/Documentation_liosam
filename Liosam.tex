@@ -76,57 +76,60 @@ La caractérisation porte principalement sur :
 \begin{itemize}
 	\item la précision de l'estimation de trajectoire ;
 	\item la dérive de localisation ;
-	\item la stabilité et la répétabilité des résultats ;
+	\item la stabilité et la répétabilité qualitative des estimations ;
 	\item la qualité de la cartographie produite ;
-	\item les performances en temps réel ;
 	\item la robustesse de l'algorithme dans différentes conditions d'utilisation.\\
 \end{itemize}
+
+La répétabilité est appréciée qualitativement par comparaison visuelle des cartes obtenues lors des différents essais réalisés dans le même bâtiment. Elle n'est toutefois pas quantifiée et les essais ne correspondent pas à des répétitions strictement identiques d'un même parcours. Les performances en temps réel constituent également un axe d'intérêt, mais ne sont pas mesurées dans les essais présentés.
 
 \noindent
 Les essais sont réalisés selon deux approches complémentaires :
 \begin{enumerate}
 	\item des essais en simulation, permettant de disposer d'une vérité terrain et donc de quantifier précisément les erreurs de localisation ;
-	\item des essais en conditions réelles, permettant d'évaluer le comportement de l'algorithme dans les conditions opérationnelles, notamment sa robustesse, sa répétabilité et la cohérence des cartes produites.
+	\item des essais en conditions réelles, permettant d'évaluer le comportement de l'algorithme dans les conditions opérationnelles, notamment sa robustesse, la cohérence des cartes produites et leur répétabilité qualitative.
 \end{enumerate}
 
 \section{Périmètre de la caractérisation}
 
-La présente caractérisation concerne uniquement les performances de l'algorithme LIO-SAM et de son exécution dans \\ l'environnement de test considéré. Les aspects relatifs à la conception détaillée de LIO-SAM, à son fonctionnement interne et à l'architecture générale du système ne sont pas détaillés dans ce document.\\
+La présente caractérisation concerne uniquement les performances de l'algorithme LIO-SAM et de son exécution dans \\ l'environnement de test considéré. Les aspects relatifs à la conception détaillée de LIO-SAM, à son fonctionnement interne et à l'architecture générale du système ne sont pas détaillés dans ce document.
 
-Les performances sont évaluées selon les axes suivants :
+Les essais présentés dans ce document caractérisent principalement le fonctionnement de LIO-SAM en mode Mapping. Ils ne constituent pas une comparaison systématique des modes Mapping, Continuous Mapping et Pure Localization. En particulier, aucun essai distinct de chargement d'une carte existante puis d'enrichissement de celle-ci, ni de localisation sans mise à jour de la carte, n'est documenté. Les résultats présentés ne permettent donc pas de conclure sur les performances de ces modes. Cependant, le même algorithme est utilisé dans les trois modes, et les résultats obtenus en mode Mapping peuvent fournir des indications sur le comportement attendu dans les autres modes.
+
+Les axes et leur niveau d'évaluation dans ce document sont les suivants :
 
 \begin{table}[htbp]
 	\centering
 	\begin{tabular}{|>{\columncolor{blue!10}} p{3cm} | p{10cm} |}
 		\hline
 		\rowcolor{blue!30}
-		Domaine & Critères évalués \\
+		Domaine & Critères et statut dans cette étude \\
 		\hline
-		Localisation & ATE, RPE en position et en orientation \\
+		Localisation & ATE et RPE en position et en lacet, en simulation \\
 		\hline
-		Fermeture de boucle & Erreur de position et d'orientation au retour au point initial \\
+		Fermeture de boucle & Erreur de position et de lacet lors des retours au voisinage du point initial \\
 		\hline
-		Répétabilité & Dispersion des résultats entre plusieurs acquisitions \\
+		Répétabilité & Appréciée qualitativement par comparaison visuelle des cartes obtenues dans le même bâtiment ; non quantifiée et sans répétition strictement identique d'un parcours \\
 		\hline
-		Cartographie & Cohérence géométrique et qualité de la reconstruction \\
+		Cartographie & Cohérence géométrique et qualité de la reconstruction, évaluées qualitativement \\
 		\hline
-		Temps réel & Temps de traitement, fréquence de calcul et latence \\
+		Temps réel & Non évalué : temps de traitement, fréquence des topics, latence et consommation mémoire non mesurés \\
 		\hline
 	\end{tabular}
-	\caption{Axes d'évaluation des performances}
+	\caption{Axes d'évaluation et limites de la caractérisation}
 \end{table}
 
 \chapter{Méthodologie d'évaluation}
 
-La caractérisation repose sur plusieurs acquisitions réalisées dans des conditions contrôlées. Pour chaque essai, les données des capteurs sont traitées par LIO-SAM. Les sorties de l'algorithme sont ensuite analysées afin d'extraire les métriques définies dans le présent document.\\
+La caractérisation repose sur les acquisitions réalisées dans des conditions contrôlées. Pour chaque essai, les données des capteurs sont traitées par LIO-SAM. Les sorties de l'algorithme sont ensuite analysées afin d'extraire les métriques définies dans le présent document. La répétabilité est appréciée qualitativement par comparaison visuelle des cartes produites lors des différents essais dans le même bâtiment. En l'absence de répétitions strictement identiques d'un parcours, cette appréciation ne constitue pas une mesure quantitative de répétabilité.\\
 
 Lorsque cela est possible, les résultats sont comparés à une trajectoire de référence. Cette approche est principalement utilisée en simulation, où la trajectoire réelle du système est directement accessible.
 
-En conditions réelles, en l'absence de système de référence permettant d'obtenir une vérité terrain suffisamment précise, l'évaluation repose principalement sur des critères de cohérence interne, de répétabilité et de fermeture de boucle.
+En conditions réelles, en l'absence de système de référence permettant d'obtenir une vérité terrain suffisamment précise, l'évaluation repose principalement sur des critères de cohérence interne, de qualité de reconstruction, de fermeture de boucle et de comparaison visuelle des cartes entre les essais.
 
 \section{Métriques}
 
-Quatre métriques recommandées pour évaluer les performances d’un SLAM sont le ATE, le RPE, la dérive ainsi que les performances de fermeture de boucle. Ces métriques sont décrites ci-dessous.
+Les indicateurs quantitatifs utilisés sont l'ATE, le RPE et l'erreur de fermeture de boucle. La dérive est discutée à partir de l'évolution des écarts à la référence lorsqu'elle est disponible et, pour les essais réels sans référence, à partir d'observations qualitatives ; elle n'est pas calculée comme une métrique distincte.
 
 \subsection{Erreur absolue de trajectoire \cite{galagain_challenges_2025}}
 
@@ -149,40 +152,39 @@ où $\mathbf{p}^{gt}_i$ représente la position de référence et $\mathbf{p}^{e
 
 \subsection{Erreur relative de position \cite{galagain_challenges_2025}}
 
-L’erreur relative de position (RPE) est définie comme la RMSE du vecteur de translation des transformations relatives :
+La RPE translationnelle consécutive est calculée comme la RMSE de la différence entre les déplacements observés sur deux échantillons successifs, exprimés dans un même repère :
 
 \begin{equation}
 	\mathrm{RPE}_{trans}
 	=
 	\sqrt{
-		\frac{1}{N}
-		\sum_{i=1}^N
+		\frac{1}{M}
+		\sum_{i=1}^M
 		\left\|
-		\left( \mathbf{p}^{gt}_i - \mathbf{p}^{gt}_{i+\Delta}\right) - \left(\mathbf{p}^{est}_i - \mathbf{p}^{est}_{i+\Delta} \right)
+		\left( \mathbf{p}^{gt}_{i+1} - \mathbf{p}^{gt}_i\right) - \left(\mathbf{p}^{est}_{i+1} - \mathbf{p}^{est}_i \right)
 		\right\|^2
 	}
 \end{equation}
-Avec $\Delta$ l'intervalle de temps. Cette valeur mesure les performances des estimations des mouvements locaux. \\
+où $M$ est le nombre de paires d'échantillons consécutifs comparées. L'intervalle temporel entre les échantillons peut varier selon leur horodatage. Cette valeur mesure l'erreur sur les déplacements locaux. \\
 
 \noindent
-Pour la RPE rotationnelle, on mesure la différence angulaire entre les matrices de rotation relatives $R_i^{gt}$ et $R_i^{est}$. Celle-ci peut être quantifiée par :
+Dans cette étude, la RPE rotationnelle est évaluée sur le lacet. Les angles sont déroulés avant le calcul afin d'éviter les discontinuités liées au passage de $-\pi$ à $\pi$. La RPE de lacet est définie par :
 
 \begin{equation}
-	RPE_{rot}
-	= \frac{1}{N}
-	\sum_{i=1}^N
-	\arccos
-	\left(
-	\frac{
-		\operatorname{tr}
-		\left(
-		(R_i^{gt}- R_{i+\Delta}^{gt} \null^\top)^\top \left( R_i^{est} - R_{i+\Delta}^{est}
-		\null^\top \right) \right)-1
-	}{2}
-	\right)
+	\mathrm{RPE}_{yaw}
+	=
+	\sqrt{
+		\frac{1}{M}
+		\sum_{i=1}^{M}
+		\left[
+			\left(\psi_{i+1}^{gt}-\psi_i^{gt}\right)
+			-
+			\left(\psi_{i+1}^{est}-\psi_i^{est}\right)
+		\right]^2
+	}
 \end{equation}
 
-Cette métrique fournit l'erreur rotationnelle moyenne sur la trajectoire.
+où $M$ est le nombre de paires d'échantillons consécutifs comparées, et $\psi^{gt}$ et $\psi^{est}$ désignent les angles de lacet de référence et estimés.
 
 \subsection{Fermeture de boucles}
 
@@ -216,15 +218,16 @@ et l'erreur d'orientation par :
 
 \section{Performances en simulation}
 
-Le premier scénario de simulation est réalisé dans un environnement suffisamment structuré afin de fournir au système un nombre de caractéristiques géométriques suffisant pour assurer la localisation du véhicule. La trajectoire est parcourue à vitesse constante et comporte plusieurs rotations ainsi que des changements de direction. Cette configuration permet ainsi d'évaluer les performances nominales de l'algorithme dans des conditions contrôlées, tout en sollicitant la capacité du système à maintenir une estimation cohérente lors des changements d'orientation.
+Le premier scénario de simulation est réalisé dans un environnement suffisamment structuré afin de fournir au système un nombre de caractéristiques géométriques suffisant pour assurer la localisation du véhicule. La trajectoire est parcourue à vitesse constante et comporte plusieurs rotations ainsi que des changements de direction. Cette configuration permet ainsi d'évaluer les performances nominales de l'algorithme dans des conditions contrôlées, tout en sollicitant la capacité du système à maintenir une estimation cohérente lors des changements d'orientation. Les données GPS et la vérité terrain Gazebo sont utilisées comme références de comparaison dans l'analyse et ne sont pas utilisées comme entrées de fusion dans cet essai.
+
 
 \textbf{Objectif :} établir les performances nominales de l'algorithme et évaluer la stabilité de l'estimation lors des changements d'orientation.
 
-La carte reconstruite est présentée sur la figure~\ref{simu1_map}. La trajectoire du véhicule est visible en trait bleu et les points bleu représentes les fermetures de boucle que l'algorithme réaliser.
+La carte reconstruite est présentée sur la figure~\ref{simu1_map}. La trajectoire du véhicule est représentée en bleu et les points bleus représentent les fermetures de boucle détectées par l'algorithme.
 
 \begin{figure}[H]
 	\centering
-	\includegraphics[width=0.5\textwidth]{Figures/simu1_map}
+	\includegraphics[width=0.7\textwidth]{Figures/simu1_map}
 	\caption{Scénario 1 : vue globale de la carte}
 	\label{simu1_map}
 \end{figure}
@@ -288,11 +291,11 @@ Les positions estimées selon les axes $x$ et $y$, ainsi que les positions fourn
 \end{figure}
 
 Les écarts observés correspondent principalement à une dérive progressive de l'estimation plutôt qu'à des erreurs importantes sur les déplacements instantanés.
-Cette distinction est importante pour l'interprétation des métriques obtenues. Sur un intervalle temporel de environ $300\mathrm{s}$, correspondant à $4330$ échantillons comparés, les erreurs obtenues sont les suivantes :
+Cette distinction est importante pour l'interprétation des métriques obtenues. Sur un intervalle temporel d'environ $300~\mathrm{s}$, correspondant à $4330$ échantillons comparés, les erreurs obtenues sont les suivantes :
 
 \begin{itemize}
-	\item pour la comparaison GPS/LIO-SAM, l'erreur absolue de trajectoire (ATE) vaut $0.315805~\mathrm{m}$, avec une erreur moyenne de $0.194548~\mathrm{m}$ selon $x$ et de $0.248765~\mathrm{m}$ selon $y$ ;
-	\item pour la comparaison vérité terrain/LIO-SAM, l'ATE vaut $0.671355~\mathrm{m}$, avec une erreur moyenne de $0.613365~\mathrm{m}$ selon $x$ et de $0.272949~\mathrm{m}$ selon $y$.
+	\item pour la comparaison GPS/LIO-SAM, l'ATE 2D vaut $0.315805~\mathrm{m}$ ; les RMSE par axe sont de $0.194548~\mathrm{m}$ selon $x$ et de $0.248765~\mathrm{m}$ selon $y$ ;
+	\item pour la comparaison vérité terrain/LIO-SAM, l'ATE 2D vaut $0.671355~\mathrm{m}$ ; les RMSE par axe sont de $0.613365~\mathrm{m}$ selon $x$ et de $0.272949~\mathrm{m}$ selon $y$.
 \end{itemize}
 Un détail des erreurs en x et y est présenté sur la figure \ref{simu_posxy_err}.
 
@@ -340,7 +343,7 @@ Dans le cas de la comparaison GPS--LIO-SAM, l'erreur relative de position (RPE) 
 
 Ces résultats mettent donc en évidence une propriété importante de l'algorithme : les mouvements locaux sont estimés avec une erreur faible, alors qu'une dérive peut progressivement apparaître dans la position absolue. Ainsi, une RPE faible et une ATE importante sont parfaitement compatibles. L'algorithme peut suivre correctement les déplacements successifs du véhicule tout en accumulant progressivement un décalage par rapport au GPS ou à la vérité terrain.
 
-La comparaison des trajectoires dans le plan $(x,y)$ permet également de mettre en évidence ce comportement. La trajectoire LIO-SAM conserve globalement la même forme que la trajectoire de référence, malgré un décalage par moment de la position absolue. Cette observation indique que la structure locale du déplacement est correctement estimée et que l'erreur observée provient principalement de la dérive globale.
+La comparaison des trajectoires dans le plan $(x,y)$ de la figure \ref{simu_posxy_comp} permet également de mettre en évidence ce comportement. La trajectoire LIO-SAM conserve globalement la même forme que la trajectoire de référence, malgré un décalage par moment de la position absolue. Cette observation indique que la structure locale du déplacement est correctement estimée et que l'erreur observée provient principalement de la dérive globale.
 
 \begin{figure}[H]
 	\centering
@@ -357,9 +360,10 @@ La comparaison des trajectoires dans le plan $(x,y)$ permet également de mettre
 	\filldraw [red] (5.95,4.6) circle (2pt) node[below] {Départ};
 	\end{tikzpicture}
 	\caption{Trajectoire estimée liosam, gps et vérité terrain}
+	\label{simu_posxy_comp}
 \end{figure}
 
-L'analyse de l'orientation conduit à des conclusions similaires. Sur le même intervalle temporel, l'ATE en lacet est de $0.027307~\mathrm{rad}$, soit environ $1.565^\circ$. L'erreur absolue maximale de lacet atteint $0.075970~\mathrm{rad}$, soit environ $4.353^\circ$, cette valeur est visible sur la figure \ref{simu_lacet_err} qui mesure la différence entre la vérité terrain et l'estimation de liosam visibles sur la figure \ref{simu_lacet}.
+L'analyse de l'orientation conduit à des conclusions similaires. Sur le même intervalle temporel, l'ATE en lacet vaut $0.027307~\mathrm{rad}$, soit environ $1.565^\circ$. L'erreur absolue maximale de lacet atteint $0.075970~\mathrm{rad}$, soit environ $4.353^\circ$. Cette valeur est visible sur la figure \ref{simu_lacet_err}, qui présente la différence entre la vérité terrain et l'estimation de LIO-SAM ; les angles comparés sont représentés sur la figure \ref{simu_lacet}.
 
 En comparaison, la RPE en lacet est de seulement $0.001860~\mathrm{rad}$, soit environ $0.107^\circ$, avec une erreur relative maximale de $0.025569~\mathrm{rad}$, soit environ $1.465^\circ$. La faible valeur de la RPE montre que les variations d'orientation entre deux instants successifs sont correctement estimées. L'écart absolu observé au cours de la trajectoire traduit donc principalement une accumulation progressive de l'erreur plutôt qu'une mauvaise estimation des rotations instantanées.
 
@@ -426,24 +430,46 @@ Ainsi, les simulations mettent en évidence une distinction importante entre les
 \section{Performances en tests réels}
 
 Les performances de l'algorithme sont évaluées dans l'environnement réel d'Englab, en considérant différents scénarios représentatifs des conditions d'utilisation. L'objectif est d'analyser à la fois la qualité de la reconstruction de l'environnement et la stabilité de l'estimation de pose du véhicule.
+Le véhicule est piloté manuellement en utilisant une télécommande.
 
 \subsection{Scénario 1 -- Scénario simple}
 
-Le premier scénario est réalisé dans l'environnement indoor-outdoor d'Englab. La trajectoire suivie par le véhicule comporte plusieurs rotations ainsi que des changements de direction, permettant d'évaluer le comportement de l'algorithme lors des variations d'orientation du véhicule.
+Le premier scénario est réalisé dans l'environnement indoor-outdoor d'Englab. La trajectoire suivie par le véhicule comporte plusieurs rotations ainsi que des changements de direction, permettant d'évaluer le comportement de l'algorithme lors des variations d'orientation du véhicule. L'essai commence à l'extérieur puis le véhicule effectue des déplacements dans ou hors du bâtiment, l'essai fini à l'intérieur. Le GPS n'est pas considéré dans cet essai.
 
 \textbf{Objectif :} établir les performances nominales de l'algorithme et évaluer la stabilité de l'estimation de pose lors des changements d'orientation.
 
-Les résultats de reconstruction sont présentés sur les figures~\ref{map_global_view} et~\ref{map_zoom_view}. La première figure présente des vues globales de la carte reconstruite ainsi qu'un agrandissement de la zone parcourue. La seconde permet d'observer plus précisément certaines structures de l'environnement, notamment au niveau du sol et des murs.
+Les résultats de reconstruction sont présentés sur les figures~\ref{map_global_view} et~\ref{map_zoom_view}. La position initiale du véhicule est représentée par le point rouge et la position finale par le véhicule lui-même.
+La première figure présente des vues globales de la carte reconstruite ainsi qu'un agrandissement de la zone parcourue. La seconde permet d'observer plus précisément certaines structures de l'environnement, notamment au niveau du sol et des murs.
+
 
 \begin{figure}[H]
 	\begin{subfigure}{0.48\textwidth}
-		\centering
-		\includegraphics[angle=90, trim=50 80 0 0, clip, width=\textwidth]{Figures/map_global_view}
+		\begin{tikzpicture}
+			\node[inner sep=0] {
+				\includegraphics[
+				angle=90,
+				trim=50 80 0 0,
+				clip,
+				width=\textwidth
+				]{Figures/map_global_view}
+			};
+			
+			\filldraw [red,overlay] (3.0,-1.2) circle (2pt) node[above, anchor = south east,white] {\footnotesize Départ};
+		\end{tikzpicture}
 	\end{subfigure}
 	\hfill
 	\begin{subfigure}{0.48\textwidth}
-		\centering
-		\includegraphics[trim=0 0 530 0, clip, width=\textwidth]{Figures/map_zoom_global}
+		\begin{tikzpicture}
+			\node[inner sep=0] {
+				\includegraphics[
+				trim=0 0 530 0,
+				clip,
+				width=\textwidth
+				]{Figures/map_zoom_global}
+			};
+		
+			\filldraw [red,overlay] (-3.7,-1.7) circle (2pt) node[above, anchor = south west,white] {\footnotesize Départ};
+		\end{tikzpicture}
 	\end{subfigure}
 	\caption{Vues globales de la carte}
 	\label{map_global_view}
@@ -488,7 +514,7 @@ Ces résultats permettent donc de considérer le scénario 1 comme une validatio
 
 \subsection{Scénario 2 -- Fermeture de boucle}
 
-Le deuxième scénario vise à évaluer quantitativement la dérive de l'estimation au moyen d'un parcours fermé. Le véhicule réalise trois boucles successives dans l'environnement, avec un retour au voisinage du point de départ à chaque parcours. La trajectoire obtenue est représentée sur la figure présentant les trois boucles successives.
+Le deuxième scénario vise à évaluer quantitativement la dérive de l'estimation au moyen d'un parcours fermé. Le véhicule réalise trois boucles successives dans l'environnement, avec un retour au voisinage du point de départ à chaque parcours. La trajectoire obtenue est représentée sur la figure présentant les trois boucles successives. Ce scénario a été réalisé entièrement à l'intérieur en mode manuel et sans GPS.
 
 \textbf{Objectif :} estimer la dérive accumulée par l'algorithme au cours de plusieurs parcours et évaluer sa capacité à conserver une estimation de pose cohérente lors du retour dans une zone précédemment parcourue.
 
@@ -645,20 +671,22 @@ Les valeurs moyennes obtenues sont de :
 
 Les erreurs maximales observées sont :
 \begin{itemize}
-	\item $e_{x,\mathrm{max}} = 0.03923~\mathrm{m}$ ;
-	\item $e_{y,\mathrm{max}} = -0.0519~\mathrm{m}$ ;
-	\item $e_{\mathrm{yaw,max}} = -6.077^\circ$. \\
+	\item $\max (e_x) = 0.03923~\mathrm{m}$ ;
+	\item $\max (e_y) = -0.0519~\mathrm{m}$ ;
+	\item $\max (e_{\mathrm{yaw}}) = -6.077^\circ$. \\
 \end{itemize}
 
-En valeur absolue, l'erreur maximale de position atteint donc environ $3.9~\mathrm{cm}$ selon l'axe $x$ et $5.2~\mathrm{cm}$ selon l'axe $y$. L'erreur angulaire maximale est quant à elle d'environ $6.08^\circ$.
+L'erreur absolue maximale de position atteint donc environ $3.9~\mathrm{cm}$ selon l'axe $x$ et $5.2~\mathrm{cm}$ selon l'axe $y$. L'erreur angulaire absolue maximale est quant à elle d'environ $6.08^\circ$.
 
-Ces résultats montrent que, malgré l'accumulation de trois boucles successives, l'estimation de position conserve une dérive limitée. L'erreur moyenne reste inférieure à $3~\mathrm{cm}$ sur les deux axes, tandis que l'erreur maximale observée reste de l'ordre de quelques centimètres. L'erreur d'orientation est légèrement plus importante en proportion, avec une erreur moyenne de $2.24^\circ$ et une erreur maximale de $6.08^\circ$.
+Ces résultats montrent que, malgré l'enchaînement de trois boucles, l'écart de position au retour au voisinage du point initial reste limité. Les biais moyens sont inférieurs à $3~\mathrm{cm}$ sur les deux axes, tandis que l'erreur maximale observée reste de l'ordre de quelques centimètres. L'erreur d'orientation est légèrement plus importante en proportion, avec une erreur moyenne de $2.24^\circ$ et une erreur maximale de $6.08^\circ$.
 
 La faible erreur de fermeture en position indique ainsi une bonne cohérence de l'estimation lors des revisites de zones déjà parcourues. La répétition des trois boucles permet notamment de vérifier que cette cohérence est maintenue sur une durée de parcours plus importante et que la dérive ne s'accumule pas de manière excessive.
 
-\subsection{Scénario 3 -- Scénario long avec plusieurs tours du bâtiment}
 
-Le troisième scénario vise à évaluer le comportement de l'algorithme sur une trajectoire de plus longue durée, correspondant à deux tours successifs du bâtiment avec un demi-tour avant d'effectuer le dernier tour dans le sens inverse, voir figure \ref{reel3_posxy}. Contrairement aux scénarios précédents, l'objectif principal n'est pas ici de mesurer une erreur absolue par rapport à une vérité terrain, mais d'évaluer la capacité de l'algorithme à conserver une estimation cohérente sur une durée de fonctionnement plus importante et sur plusieurs revisites de l'environnement.
+\subsection{Scénario 3 -- Scénario long avec plusieurs tours du bâtiment}
+Le troisième scénario vise à évaluer le comportement de l'algorithme sur une trajectoire de plus longue durée, correspondant à deux tours successifs du bâtiment avec un demi-tour avant d'effectuer le dernier tour dans le sens inverse, voir figure \ref{reel3_posxy}. L'essai commence à l'intérieur du bâtiment et finit à l'extérieur. Le véhicule est commandé manuellement et les données GPS ne sont pas utilisées.
+
+Contrairement aux scénarios précédents, l'objectif principal n'est pas ici de mesurer une erreur absolue par rapport à une vérité terrain, mais d'évaluer la capacité de l'algorithme à conserver une estimation cohérente sur une durée de fonctionnement plus importante et sur plusieurs revisites de l'environnement. 
 
 \begin{figure}[H]
 	\centering
@@ -764,7 +792,7 @@ Les évolutions temporelles des positions selon les axes $x$ et $y$, ainsi que d
 		\caption{Angle de lacet}
 		\label{reel3_yaw}
 	\end{subfigure}
-	\caption{Positions x et y estimées par Liosam et données GPS}
+	\caption{Positions x et y estimées par Liosam}
 	\label{reel3_posx_y}
 \end{figure}
 
@@ -801,11 +829,11 @@ Les données de position et de lacet confirment cette stabilité par leur évolu
 
 \subsection{Scénario 4 -- Test avec prise en compte du GPS}
 
-Ce quatrième scénario vise à évaluer le comportement de l'algorithme lorsque les données GPS sont intégrées à l'estimation. Le parcours comprend notamment des passages entre l'intérieur et l'extérieur du bâtiment, ainsi que des zones du parking dans lesquelles la qualité du signal GPS varie fortement.
+Ce quatrième scénario vise à évaluer le comportement de l'algorithme lorsque les données GPS sont intégrées à l'estimation. Le parcours comprend notamment des passages entre l'intérieur et l'extérieur du bâtiment, ainsi que des zones du parking dans lesquelles la qualité du signal GPS varie fortement. Le véhicule est manœuvré par télécommande. L'essai commence et finit à l'extérieur.
 
 \subsubsection{Prise en compte du GPS et évolution de la position}
 
-Les positions $x$ et $y$ estimées par LIO-SAM ainsi que les données GPS sont présentées sur la figure~\ref{reel4_posx_y}. La covariance associée aux mesures GPS permet de déterminer les périodes durant lesquelles ces données sont considérées comme suffisamment fiables. Dans cette expérimentation, les mesures GPS sont prises en compte lorsque la covariance est inférieure au seuil fixé à $0.1$, représenté par les traits pointillés sur la figure~\ref{reel4_cov}.
+Les positions $x$ et $y$ estimées par LIO-SAM ainsi que les données GPS sont présentées sur la figure~\ref{reel4_posx_y}. La covariance associée aux mesures GPS permet de déterminer les périodes durant lesquelles ces données sont considérées comme suffisamment fiables. Dans cette expérimentation, les mesures GPS sont prises en compte lorsque la covariance est inférieure au seuil fixé à $0.1~\mathrm{m}^2$, représenté par les traits pointillés sur la figure~\ref{reel4_cov}.
 
 \begin{figure}[H]
 	\centering
@@ -912,16 +940,18 @@ Les principaux critères qualitatifs sont respectés : l'estimation reste global
 %\end{figure}
 
 
-\section{Performances temps réel}
-
-Le temps nécessaire au traitement de chaque scan est mesuré.
-
-Les indicateurs suivants sont retenus :
-\begin{itemize}
-	\item temps moyen de traitement, fps ;
-	\item temps médian ;
-	\item temps maximal ;
-\end{itemize}
+%\section{Performances temps réel}
+%
+%Les résultats présentés dans cette section ne caractérisent pas l'évolution de la consommation mémoire ni la fréquence des topics au cours d'un essai. Ces aspects ne peuvent donc pas être évalués à partir des indicateurs rapportés ici.
+%
+%Le temps nécessaire au traitement de chaque scan est mesuré.
+%
+%Les indicateurs suivants sont retenus :
+%\begin{itemize}
+%	\item temps moyen de traitement, fps ;
+%	\item temps médian ;
+%	\item temps maximal ;
+%\end{itemize}
 
 \chapter{Synthèse}
 
@@ -940,6 +970,8 @@ Les essais réalisés en conditions réelles confirment globalement ces observat
 Le test avec prise en compte du GPS montre par ailleurs que l'utilisation de la covariance permet d'adapter la confiance accordée aux mesures GPS. Lorsque les données sont suffisamment précises, elles permettent de recaler l'estimation de position. Lorsque la covariance augmente, notamment à proximité ou à l'intérieur du bâtiment, l'influence du GPS est réduite. Cette stratégie permet ainsi de conserver l'estimation lidar-inertielle lorsque la qualité du GPS devient insuffisante.
 
 Dans l'ensemble, les résultats obtenus montrent que l'algorithme satisfait les principaux critères qualitatifs retenus pour l'évaluation : stabilité de l'estimation, cohérence de la carte, conservation de la géométrie et cohérence des zones revisitées. Les performances quantitatives obtenues en simulation confirment également une bonne précision sur les mouvements relatifs.
+
+Le réglage des paramètres n'a pas fait l'objet d'une étude systématique de sensibilité ; les résultats ne permettent donc pas de conclure que le tuning est optimisé.
 
 \subsection{Limites}
 
@@ -966,9 +998,13 @@ La gestion des données GPS constitue également une piste d'amélioration. Les 
 
 Une autre perspective consiste à renforcer l'évaluation quantitative de l'algorithme. Les essais en simulation permettent déjà de calculer des indicateurs tels que l'ATE et la RPE grâce à la présence d'une vérité terrain. Pour les essais réels, la mise en place d'une référence de positionnement suffisamment précise permettrait d'obtenir les mêmes indicateurs et de comparer quantitativement les différents scénarios. Cela permettrait notamment de mieux caractériser la dérive sur les trajectoires longues et l'effet réel des fermetures de boucle.
 
+Les performances en temps réel restent également à caractériser. Il serait utile de mesurer le temps de traitement des scans, notamment ses valeurs moyenne, médiane et maximale, puis de le comparer à la période d'acquisition des données afin de vérifier que leur traitement peut suivre leur fréquence d'arrivée. Le suivi du débit effectif des topics et de la consommation mémoire au cours des essais compléterait cette évaluation.
+
 Enfin, des essais complémentaires pourraient être réalisés dans des conditions volontairement dégradées : perte prolongée du GPS, diminution de la densité des caractéristiques lidar, perte partielle des données lidar ou trajectoires plus longues. Ces expérimentations permettraient de mieux déterminer les limites de fonctionnement de l'algorithme et d'évaluer quantitativement les améliorations apportées par les évolutions futures.
 
 Ces perspectives constituent ainsi une continuité directe des essais réalisés : les résultats obtenus permettent de valider le fonctionnement général de l'approche, tandis que les situations dégradées identifiées fournissent des axes concrets pour améliorer sa robustesse et poursuivre sa caractérisation.
+
+%\color{red} Mémoire et taille des cartes, fréquence des topics, caractérisation sauts GPS. \color{black}
 
 
 \newpage
@@ -985,5 +1021,4 @@ Ces perspectives constituent ainsi une continuité directe des essais réalisés
 %\end{enumerate}
 
 \end{document}
-
 
